@@ -11,7 +11,7 @@ export interface BaseSearchModalProps {
   icon?: IconName;
   selectedIndex: number;
   totalItems: number;
-  onSelectCurrent: () => void;
+  onSelectCurrent: (opts?: { inNewTab?: boolean }) => void;
   onNavigateIndex: (newIndex: number) => void;
   footerHints?: React.ReactNode;
   children: React.ReactNode;
@@ -62,7 +62,7 @@ export const BaseSearchModal: React.FC<BaseSearchModalProps> = ({
       onNavigateIndex(selectedIndex > 0 ? selectedIndex - 1 : totalItems - 1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      onSelectCurrent();
+      onSelectCurrent({ inNewTab: e.ctrlKey || e.metaKey });
     } else if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
@@ -71,13 +71,18 @@ export const BaseSearchModal: React.FC<BaseSearchModalProps> = ({
 
   return (
     <div
-      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={placeholder}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
         backgroundColor: 'rgba(0, 0, 0, 0.65)',
         backdropFilter: 'blur(4px)',
-        zIndex: 1000,
+        zIndex: 'var(--knit-z-search)',
         display: 'flex',
         alignItems: 'flex-start',
         justifyContent: 'center',
@@ -85,7 +90,7 @@ export const BaseSearchModal: React.FC<BaseSearchModalProps> = ({
       }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
         style={{
           width: 580,
@@ -93,7 +98,7 @@ export const BaseSearchModal: React.FC<BaseSearchModalProps> = ({
           backgroundColor: 'var(--knit-surface)',
           border: '1px solid var(--knit-border)',
           borderRadius: 'var(--knit-radius-lg)',
-          boxShadow: '0 20px 48px rgba(0, 0, 0, 0.5)',
+          boxShadow: 'var(--knit-shadow-lg)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',

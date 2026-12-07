@@ -211,7 +211,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
           ) : (
             <span
               onDoubleClick={readOnly ? undefined : () => onStartRename(column.id, column.title)}
-              title={readOnly ? undefined : "Double-cliquez pour renommer la colonne"}
+              data-tooltip={readOnly ? undefined : "Double-cliquez pour renommer la colonne"}
               style={{
                 fontSize: 13,
                 fontWeight: 700,
@@ -246,7 +246,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             <button
               type="button"
               onClick={() => onMoveColumn(colIdx, 'left')}
-              title="Déplacer la colonne à gauche"
+              data-tooltip="Déplacer la colonne à gauche"
+              aria-label="Déplacer la colonne à gauche"
               style={{
                 background: 'none',
                 border: 'none',
@@ -265,7 +266,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             <button
               type="button"
               onClick={() => onMoveColumn(colIdx, 'right')}
-              title="Déplacer la colonne à droite"
+              data-tooltip="Déplacer la colonne à droite"
+              aria-label="Déplacer la colonne à droite"
               style={{
                 background: 'none',
                 border: 'none',
@@ -307,7 +309,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
                 },
               ]);
             }}
-            title="Options de colonne"
+            data-tooltip="Options de colonne"
+            aria-label="Options de colonne"
             style={{
               background: 'none',
               border: 'none',

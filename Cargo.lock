@@ -2724,7 +2724,7 @@ dependencies = [
 
 [[package]]
 name = "knit-app"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64 0.23.1",
  "knit-core",
@@ -2741,7 +2741,7 @@ dependencies = [
 
 [[package]]
 name = "knit-core"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64 0.23.1",
  "blake3",

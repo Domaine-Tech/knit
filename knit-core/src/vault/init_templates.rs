@@ -65,26 +65,29 @@ Bienvenue dans votre coffre-fort Knit. Éditez cette page librement.
 - Config partagée : `.knitshare`
 - Mémoire agents (locale) : `.knit/AI_MEMORY.md`
 
-Consultez `GUIDE_IA.md` pour maximiser Knit avec un agent IA.
+Consultez `AGENTS.md`, `KNIT.md` et personnalisez `.agents/rules/user-custom.md` pour piloter vos agents IA.
 "#,
         name = vault_name
     )
 }
 
 pub fn ai_memory_seed() -> &'static str {
-    r#"# Mémoire Agentique — Coffre
+    r#"# Tampon Mémoire — Coffre (.knit/AI_MEMORY.md)
 
-> Registre inter-sessions (~400 tokens). Lire au démarrage ; mettre à jour à chaque jalon.
-> Ce fichier est LOCAL (`.knit/`) — ne jamais y placer de secrets ou clés privées.
+> Strictement LOCAL (`.knit/`) — jamais synchronisé ni versionné, zéro secret.
+> Garder < 40 lignes (~300 tokens) : remplacer l'état obsolète plutôt qu'empiler.
+
+## Objectif actif
+- Initialisation et structuration du coffre.
 
 ## Décisions
 - (aucune encore)
 
-## Historique récent
-- Coffre initialisé.
-
 ## Tâches actives
-- [ ] Clarifier les conventions d'équipe dans `.knitshare`
+- [ ] Clarifier les conventions d'équipe dans `.knitshare` et `.agents/rules/user-custom.md`
+
+## Prochaine étape
+- Lire `AGENTS.md` et `.knitshare` avant la prochaine session d'édition.
 "#
 }
 

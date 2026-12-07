@@ -8,6 +8,7 @@ use std::process::Command;
 use crate::error::{KnitError, Result};
 
 use super::config::{save_vault_config, VaultLocalConfig};
+use super::harness::{mark_harness_disabled, sync_vault_harness, HarnessSyncMode};
 use super::init_templates as tpl;
 use super::share::{has_syncable_content, new_vault_id};
 
@@ -129,7 +130,13 @@ pub fn init_vault(vault_root: &Path, options: &InitVaultOptions) -> Result<InitV
     }
 
     if options.install_ai_kit {
-        write_ai_kit(vault_root, name, &mut created)?;
+        let rep = sync_vault_harness(vault_root, HarnessSyncMode::InstallOrUpdate, None)?;
+        created.extend(rep.created);
+        created.extend(rep.updated);
+        created.push(".knit/harness.json".into());
+    } else {
+        mark_harness_disabled(vault_root)?;
+        created.push(".knit/harness.json".into());
     }
 
     if options.init_git {
@@ -155,31 +162,6 @@ fn write_rel(
     }
     fs::write(&path, content).map_err(KnitError::from)?;
     created.push(rel.to_string());
-    Ok(())
-}
-
-fn write_ai_kit(root: &Path, vault_name: &str, created: &mut Vec<String>) -> Result<()> {
-    write_rel(root, "KNIT.md", &tpl::knit_md(vault_name), created)?;
-    write_rel(root, "GUIDE_IA.md", tpl::guide_ia_md(), created)?;
-    write_rel(root, ".cursorrules", tpl::cursorrules(), created)?;
-    write_rel(root, ".cursor/rules/knit.mdc", tpl::cursor_mdc(), created)?;
-    write_rel(root, "CLAUDE.md", tpl::claude_md(), created)?;
-    write_rel(root, "AGENTS.md", tpl::agents_md(), created)?;
-    write_rel(
-        root,
-        ".agents/skills/knit/SKILL.md",
-        tpl::skill_md(),
-        created,
-    )?;
-    write_rel(
-        root,
-        ".github/copilot-instructions.md",
-        tpl::copilot_instructions(),
-        created,
-    )?;
-    write_rel(root, ".windsurfrules", tpl::windsurf_rules(), created)?;
-    write_rel(root, ".clinerules", tpl::clinerules(), created)?;
-    write_rel(root, ".aider.conf.yml", tpl::aider_conf(), created)?;
     Ok(())
 }
 
@@ -311,12 +293,16 @@ mod tests {
         assert!(root.join(".knitshare").exists());
         assert!(root.join(".knit/config.yaml").exists());
         assert!(root.join(".knit/AI_MEMORY.md").exists());
+        assert!(root.join(".knit/harness.json").exists());
         assert!(root.join("wiki/accueil.md").exists());
-        assert!(root.join("GUIDE_IA.md").exists());
+        assert!(root.join("AGENTS.md").exists());
         assert!(root.join("KNIT.md").exists());
+        assert!(root.join(".agents/rules/knit-markdown.md").exists());
+        assert!(root.join(".agents/rules/user-custom.md").exists());
+        assert!(root.join(".agents/skills/knit-vault/SKILL.md").exists());
         assert!(root.join(".cursor/rules/knit.mdc").exists());
         assert!(root.join("CLAUDE.md").exists());
-        assert!(root.join(".agents/skills/knit/SKILL.md").exists());
+        assert!(root.join(".aiignore").exists());
         assert!(result.created_files.iter().any(|f| f == ".knitshare"));
 
         let share = fs::read_to_string(root.join(".knitshare")).unwrap();

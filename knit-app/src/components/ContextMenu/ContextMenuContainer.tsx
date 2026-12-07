@@ -174,7 +174,7 @@ const MenuPanel: React.FC<{
               color: isDisabled
                 ? 'var(--knit-text-muted)'
                 : isDanger
-                ? '#EF4444'
+                ? 'var(--knit-danger)'
                 : 'var(--knit-text)',
               opacity: isDisabled ? 0.5 : 1,
               cursor: isDisabled ? 'default' : 'pointer',
@@ -187,7 +187,7 @@ const MenuPanel: React.FC<{
             onMouseOver={(e) => {
               if (!isDisabled && !isSubmenuOpen) {
                 e.currentTarget.style.backgroundColor = isDanger
-                  ? 'rgba(239, 68, 68, 0.12)'
+                  ? 'var(--knit-danger-soft)'
                   : 'var(--knit-surface-hover)';
               }
             }}
@@ -231,7 +231,7 @@ const MenuPanel: React.FC<{
       {openChildren && openChildren.length > 0 && submenuLayout && (
         <div
           ref={submenuRef}
-          style={{ position: 'fixed', left: submenuLayout.left, top: submenuLayout.top, zIndex: 10001 }}
+          style={{ position: 'fixed', left: submenuLayout.left, top: submenuLayout.top, zIndex: 'calc(var(--knit-z-menu) + 1)' }}
           onMouseEnter={clearCloseTimer}
           onMouseLeave={scheduleCloseSubmenu}
         >
@@ -285,7 +285,7 @@ export const ContextMenuContainer: React.FC = () => {
         position: 'fixed',
         left: menuState.x,
         top: menuState.y,
-        zIndex: 10000,
+        zIndex: 'var(--knit-z-menu)',
         animation: 'contextMenuFadeIn 90ms ease-out',
       }}
     >

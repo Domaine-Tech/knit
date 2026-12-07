@@ -12,11 +12,19 @@ import { tryScanFenceBlock } from './scanners/fenceBlock';
 import { scanInlineLine } from './scanners/inlineMarkup';
 import { isLivePreviewVisualLocked } from './visualLock';
 
+export interface ViewportLineWindow {
+  fromLine: number;
+  toLine: number;
+}
+
 /**
  * Extension Obsidian-style Live Preview pour CodeMirror 6.
  * Orchestrateur mince : délègue aux scanners (frontmatter, table, fence, inline).
  */
-export function buildLivePreviewDecorations(state: EditorState): DecorationSet {
+export function buildLivePreviewDecorations(
+  state: EditorState,
+  viewportWindow?: ViewportLineWindow | null
+): DecorationSet {
   try {
     const builder = new RangeSetBuilder<Decoration>();
     const doc = state.doc;
@@ -34,11 +42,43 @@ export function buildLivePreviewDecorations(state: EditorState): DecorationSet {
       ...scanFrontmatterDecorations(doc, selFrom, selTo, fmStart, fmEnd, progress),
     ];
 
+    const useViewportWindow = doc.lines > 250 && viewportWindow != null;
+    const winFrom = useViewportWindow ? Math.max(1, viewportWindow.fromLine - 60) : 1;
+    const winTo = useViewportWindow ? Math.min(doc.lines, viewportWindow.toLine + 60) : doc.lines;
+
     let lineNum = 1;
     let activeCalloutType: string | null = null;
 
     while (lineNum <= doc.lines) {
       if (fmStart !== -1 && lineNum >= fmStart && lineNum <= fmEnd) {
+        lineNum++;
+        continue;
+      }
+
+      const inWindow = lineNum >= winFrom && lineNum <= winTo;
+      if (useViewportWindow && !inWindow) {
+        const trimmed = doc.line(lineNum).text.trimStart();
+        if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+          const fenceResult = tryScanFenceBlock(doc, lineNum, selFrom, selTo);
+          if (fenceResult.handled) {
+            if (fenceResult.nextLine - 1 >= winFrom && lineNum <= winTo) {
+              lineDecorations.push(...fenceResult.lineDecorations);
+              rangeDecorations.push(...fenceResult.rangeDecorations);
+            }
+            lineNum = fenceResult.nextLine;
+            continue;
+          }
+        } else if (trimmed.startsWith('<details')) {
+          const detailsResult = tryScanDetailsBlock(doc, lineNum, selFrom, selTo);
+          if (detailsResult.handled) {
+            if (detailsResult.nextLine - 1 >= winFrom && lineNum <= winTo) {
+              lineDecorations.push(...detailsResult.lineDecorations);
+              rangeDecorations.push(...detailsResult.rangeDecorations);
+            }
+            lineNum = detailsResult.nextLine;
+            continue;
+          }
+        }
         lineNum++;
         continue;
       }

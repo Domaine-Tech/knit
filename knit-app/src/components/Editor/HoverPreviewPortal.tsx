@@ -35,7 +35,7 @@ function hoverPanelStyle(opts: {
   left: number;
   top: number;
   width: number;
-  zIndex: number;
+  zIndex: CSSProperties['zIndex'];
   pointerEvents: 'auto' | 'none';
   border: string;
   boxShadow?: string;
@@ -48,14 +48,14 @@ function hoverPanelStyle(opts: {
     width: opts.width,
     maxWidth: 'min(94vw, 620px)',
     padding: '8px 10px',
-    backgroundColor: 'var(--knit-surface, #1e1e24)',
+    backgroundColor: 'var(--knit-surface)',
     border: opts.border,
-    borderRadius: 'var(--knit-radius-md, 8px)',
-    boxShadow: opts.boxShadow ?? '0 8px 28px rgba(0, 0, 0, 0.5)',
+    borderRadius: 'var(--knit-radius-md)',
+    boxShadow: opts.boxShadow ?? 'var(--knit-shadow-lg)',
     pointerEvents: opts.pointerEvents,
     fontSize: 12,
     lineHeight: 1.5,
-    color: 'var(--knit-text, #fff)',
+    color: 'var(--knit-text)',
   };
 }
 
@@ -371,11 +371,11 @@ export const HoverPreviewPortal: React.FC<HoverPreviewPortalProps> = ({
               left: posX,
               top: posY,
               width: panelWidth,
-              zIndex: 99999,
+              zIndex: 'var(--knit-z-popover)',
               pointerEvents: 'auto',
               border: isPreviewPinned
-                ? '1px solid var(--knit-primary, #6366f1)'
-                : '1px solid var(--knit-border, #333)',
+                ? '1px solid var(--knit-primary)'
+                : '1px solid var(--knit-border)',
             })}
           >
             <PreviewTitle
@@ -445,10 +445,10 @@ export const HoverPreviewPortal: React.FC<HoverPreviewPortalProps> = ({
               left: nestedPosX,
               top: nestedPosY,
               width: nestedPanelWidth,
-              zIndex: 100000,
+              zIndex: 'calc(var(--knit-z-popover) + 1)',
               pointerEvents: 'none',
-              border: '1px solid var(--knit-border, #333)',
-              boxShadow: '0 6px 20px rgba(0, 0, 0, 0.45)',
+              border: '1px solid var(--knit-border)',
+              boxShadow: 'var(--knit-shadow-lg)',
             })}
           >
             <PreviewTitle

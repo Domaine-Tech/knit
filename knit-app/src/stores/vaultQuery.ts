@@ -9,13 +9,10 @@ import {
   fileStem,
   isTauriEnvironment,
   normalizeRelPath,
-  normalizeSuggestIndexData,
   normalizeTaskCard,
   copyTextWithToast,
 } from '../utils';
 import type {
-  HeadingItem,
-  RawSuggestDocItem,
   RawTaskCard,
   SuggestIndexData,
   FrontmatterDoc,
@@ -344,8 +341,17 @@ function parsePinnedNotesJson(raw: string | null): string[] {
   }
 }
 
-export function getPinnedNotes(_ops: VaultOps): string[] {
-  return parsePinnedNotesJson(localStorage.getItem('knit-pinned-notes'));
+function pinnedStorageKey(ops: VaultOps): string {
+  return `knit-pinned-notes:${ops.currentVaultPath || 'default'}`;
+}
+
+export function getPinnedNotes(ops: VaultOps): string[] {
+  const scopedKey = pinnedStorageKey(ops);
+  const raw = localStorage.getItem(scopedKey);
+  if (raw !== null) return parsePinnedNotesJson(raw);
+  // Migration douce uniquement pour le premier coffre si l'ancienne clé globale existe
+  const legacy = localStorage.getItem('knit-pinned-notes');
+  return parsePinnedNotesJson(legacy);
 }
 
 export function togglePinNote(ops: VaultOps, relPath: string): void {
@@ -358,7 +364,7 @@ export function togglePinNote(ops: VaultOps, relPath: string): void {
       pinned.push(relPath);
       toast.success('Note épinglée aux favoris', relPath);
     }
-    localStorage.setItem('knit-pinned-notes', JSON.stringify(pinned));
+    localStorage.setItem(pinnedStorageKey(ops), JSON.stringify(pinned));
     ops.notify();
   }
 
@@ -375,22 +381,6 @@ export async function getSuggestIndex(ops: VaultOps): Promise<SuggestIndexData> 
     }
 
     if (!ops.currentVaultPath) return { docs: [], headings: [], tags: [] };
-
-    if (isTauriEnvironment()) {
-      try {
-        // Vue cache process sur get_vault_index — pas de second scan disque.
-        const raw = await invoke<{
-          docs: RawSuggestDocItem[];
-          headings: HeadingItem[];
-          tags: SuggestIndexData['tags'];
-        }>('get_suggest_index', {
-          vaultPath: ops.currentVaultPath,
-        });
-        return normalizeSuggestIndexData(raw);
-      } catch (err: unknown) {
-        console.debug('Fallback local pour get_suggest_index :', err);
-      }
-    }
 
     await frontmatterIndex.rebuild(ops);
     return frontmatterIndex.getSuggestData();

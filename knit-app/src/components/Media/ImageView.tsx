@@ -11,16 +11,18 @@ import { ImageDebugHUD } from './ImageDebugHUD';
 
 interface ImageViewProps {
   path: string;
+  compactChrome?: boolean;
 }
 
 /**
  * Vue onglet dédiée aux médias du coffre (svg/png/…).
  * Affiche l'image via resolveAssetUrl — aucun binaire lu comme Markdown.
  */
-export const ImageView: React.FC<ImageViewProps> = ({ path }) => {
+export const ImageView: React.FC<ImageViewProps> = ({ path, compactChrome = false }) => {
   const [failed, setFailed] = useState(false);
   const [naturalWidth, setNaturalWidth] = useState<number | null>(null);
   const [naturalHeight, setNaturalHeight] = useState<number | null>(null);
+  const [zoom, setZoom] = useState<number | 'fit'>('fit');
   const { isDebugActive, toggleDebug } = useDebugMode();
   const fileName = path.replace(/\\/g, '/').split('/').pop() || path;
   const altBase = fileName.replace(/\.[^.]+$/, '') || fileName;
@@ -32,6 +34,7 @@ export const ImageView: React.FC<ImageViewProps> = ({ path }) => {
     setFailed(false);
     setNaturalWidth(null);
     setNaturalHeight(null);
+    setZoom('fit');
   }, [path]);
 
   const imageDebugReport = useMemo((): ImageDebugReport => {
@@ -80,7 +83,8 @@ export const ImageView: React.FC<ImageViewProps> = ({ path }) => {
 
   return (
     <div className="knit-image-view" onContextMenu={handleContextMenu} style={{ position: 'relative' }}>
-      <div className="knit-image-view-toolbar">
+      {!compactChrome && (
+        <div className="knit-image-view-toolbar">
         <div className="knit-image-view-meta">
           <DuotoneIcon name="image" size={14} style={{ color: 'var(--knit-primary)' }} />
           <div className="knit-image-view-titles">
@@ -90,10 +94,51 @@ export const ImageView: React.FC<ImageViewProps> = ({ path }) => {
                 <span className="knit-debug-view-badge">.{extension}</span>
               )}
             </span>
-            <span className="knit-image-view-path">{path.replace(/\\/g, '/')}</span>
+            <span className="knit-image-view-path">
+              {path.replace(/\\/g, '/')}
+              {naturalWidth !== null && naturalHeight !== null && (
+                <span style={{ marginLeft: 8, color: 'var(--knit-text-muted)' }}>
+                  {naturalWidth} × {naturalHeight} px
+                </span>
+              )}
+            </span>
           </div>
         </div>
         <div className="knit-image-view-actions">
+          <button
+            type="button"
+            className="knit-btn"
+            data-tooltip="Dézoomer"
+            onClick={() => setZoom((z) => Math.max(0.2, Number(((z === 'fit' ? 1 : z) - 0.25).toFixed(2))))}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className="knit-btn"
+            data-tooltip="Zoom 100%"
+            onClick={() => setZoom(1)}
+          >
+            {zoom === 'fit' ? 'Ajusté' : `${Math.round(zoom * 100)}%`}
+          </button>
+          <button
+            type="button"
+            className="knit-btn"
+            data-tooltip="Zoomer"
+            onClick={() => setZoom((z) => Math.min(4, Number(((z === 'fit' ? 1 : z) + 0.25).toFixed(2))))}
+          >
+            +
+          </button>
+          {zoom !== 'fit' && (
+            <button
+              type="button"
+              className="knit-btn"
+              data-tooltip="Ajuster à la fenêtre"
+              onClick={() => setZoom('fit')}
+            >
+              Ajuster
+            </button>
+          )}
           <button
             type="button"
             className="knit-btn"
@@ -123,6 +168,7 @@ export const ImageView: React.FC<ImageViewProps> = ({ path }) => {
           </button>
         </div>
       </div>
+      )}
 
       <div className="knit-image-view-stage">
         {failed ? (
@@ -136,6 +182,16 @@ export const ImageView: React.FC<ImageViewProps> = ({ path }) => {
             className="knit-image-view-img"
             src={src}
             alt={altBase}
+            style={
+              zoom !== 'fit' && naturalWidth
+                ? {
+                    width: Math.round(naturalWidth * zoom),
+                    height: 'auto',
+                    maxWidth: 'none',
+                    maxHeight: 'none',
+                  }
+                : undefined
+            }
             onError={() => {
               setFailed(true);
               setNaturalWidth(null);

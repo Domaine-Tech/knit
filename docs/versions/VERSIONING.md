@@ -71,10 +71,13 @@ docs/versions/
 ├── v1.1.2/                 # Version 1.1.2 — Licence, Paramètres, updater
 │   └── CHANGELOG.md
 │
-└── v1.2.0/                 # Version livrée — personnes, coffres distincts (sprint 10)
-    ├── CHANGELOG.md
-    └── sprint-10/
-        └── SPRINT.md
+├── v1.2.0/                 # Version livrée — personnes, coffres distincts (sprint 10)
+│   ├── CHANGELOG.md
+│   └── sprint-10/
+│       └── SPRINT.md
+│
+└── v1.2.1/                 # Patch — harnais IA de coffre v2.1, refonte UX/vues et sécurité
+    └── CHANGELOG.md
 ```
 
 ---

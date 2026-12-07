@@ -217,7 +217,7 @@ pub fn index_markdown_file(rel_path: &str, content: &str, mtime: Option<u64>) ->
 fn aggregate_slices(slices: Vec<IndexedMarkdownSlice>, generation: u64) -> VaultIndexData {
     let mut docs = Vec::with_capacity(slices.len());
     let mut all_headings = Vec::new();
-    let mut tag_counts: HashMap<String, usize> = HashMap::new();
+    let mut tag_files: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
     let mut files = Vec::with_capacity(slices.len());
     let mut tasks = Vec::new();
     let mut events = Vec::new();
@@ -230,7 +230,13 @@ fn aggregate_slices(slices: Vec<IndexedMarkdownSlice>, generation: u64) -> Vault
         });
         all_headings.extend(slice.headings);
         for tag in slice.file_tags {
-            *tag_counts.entry(tag).or_insert(0) += 1;
+            let norm = tag.to_lowercase();
+            if !norm.is_empty() {
+                tag_files
+                    .entry(norm)
+                    .or_default()
+                    .insert(slice.file.path.clone());
+            }
         }
         files.push(slice.file);
         tasks.extend(slice.tasks);
@@ -247,9 +253,18 @@ fn aggregate_slices(slices: Vec<IndexedMarkdownSlice>, generation: u64) -> Vault
             .then(a.rel_path.cmp(&b.rel_path))
     });
 
-    let mut tags: Vec<SuggestTagItem> = tag_counts
+    let mut tags: Vec<SuggestTagItem> = tag_files
         .into_iter()
-        .map(|(tag, count)| SuggestTagItem { tag, count })
+        .map(|(tag, file_set)| {
+            let mut file_list: Vec<String> = file_set.into_iter().collect();
+            file_list.sort();
+            let count = file_list.len();
+            SuggestTagItem {
+                tag,
+                count,
+                files: file_list,
+            }
+        })
         .collect();
     tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.tag.cmp(&b.tag)));
 

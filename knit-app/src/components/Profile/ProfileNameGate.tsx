@@ -58,10 +58,13 @@ export const ProfileNameGate: React.FC = () => {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Configuration du profil utilisateur"
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 80,
+        zIndex: 'var(--knit-z-gate)',
         background: 'var(--knit-bg)',
         display: 'flex',
         alignItems: 'center',
@@ -73,8 +76,9 @@ export const ProfileNameGate: React.FC = () => {
         style={{
           width: 'min(420px, 100%)',
           border: '1px solid var(--knit-border)',
-          borderRadius: 'var(--knit-radius-md)',
+          borderRadius: 'var(--knit-radius-lg)',
           background: 'var(--knit-surface)',
+          boxShadow: 'var(--knit-shadow-lg)',
           padding: '22px 22px 18px',
         }}
       >

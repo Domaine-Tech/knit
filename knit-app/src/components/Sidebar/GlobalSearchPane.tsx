@@ -19,6 +19,14 @@ export const GlobalSearchPane: React.FC<GlobalSearchPaneProps> = ({ onOpenFileAt
 
   useEffect(() => {
     inputRef.current?.focus();
+    const onFocusGlobalSearch = () => {
+      setTimeout(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }, 20);
+    };
+    window.addEventListener('knit-focus-global-search', onFocusGlobalSearch);
+    return () => window.removeEventListener('knit-focus-global-search', onFocusGlobalSearch);
   }, []);
 
   const handleSearch = (searchQuery: string) => {

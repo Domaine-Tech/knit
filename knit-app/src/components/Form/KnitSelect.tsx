@@ -93,6 +93,7 @@ export const KnitSelect: React.FC<KnitSelectProps> = ({
     const onKeyDown = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         close();
         triggerRef.current?.focus();
         return;
@@ -113,7 +114,12 @@ export const KnitSelect: React.FC<KnitSelectProps> = ({
         }
       }
     };
-    const onScrollOrResize = (): void => close();
+    const onScrollOrResize = (e?: Event): void => {
+      if (e && e.target instanceof Node && menuRef.current?.contains(e.target)) {
+        return;
+      }
+      close();
+    };
 
     window.addEventListener('mousedown', onPointerDown, true);
     window.addEventListener('keydown', onKeyDown, true);

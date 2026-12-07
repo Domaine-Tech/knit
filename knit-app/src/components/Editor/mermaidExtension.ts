@@ -5,9 +5,13 @@ import {
   Decoration,
   type DecorationSet,
 } from '@codemirror/view';
-import mermaid from 'mermaid';
 import { isLivePreviewVisualLocked } from './livePreview/visualLock';
 import { getStoredHue, getStoredTheme } from '../../theme/theme';
+
+let mermaidModulePromise: Promise<typeof import('mermaid')> | null = null;
+function loadMermaid() {
+  return (mermaidModulePromise ??= import('mermaid'));
+}
 
 /**
  * Cache SVG en mémoire pour éviter tout re-calcul lourd saccadé
@@ -138,12 +142,12 @@ export function enhanceMermaidSvg(svgContainer: HTMLElement) {
 /**
  * Configuration dynamique de Mermaid synchronisée avec le thème Knit et --knit-hue
  */
-export function configureMermaid() {
+export function configureMermaid(mermaidInstance: typeof import('mermaid').default) {
   const isDark = getStoredTheme() === 'dark';
   const hue = getStoredHue();
 
   try {
-    mermaid.initialize({
+    mermaidInstance.initialize({
       startOnLoad: false,
       theme: 'base',
       // Paramètres généraux de rendu
@@ -261,9 +265,6 @@ export function configureMermaid() {
     console.warn('Erreur initialisation Mermaid :', err);
   }
 }
-
-// Initialisation immédiate
-configureMermaid();
 
 class MermaidWidget extends WidgetType {
   private code: string;
@@ -444,7 +445,8 @@ class MermaidWidget extends WidgetType {
 
   private async renderDiagram(slot: HTMLElement, cacheKey: string) {
     try {
-      configureMermaid();
+      const { default: mermaid } = await loadMermaid();
+      configureMermaid(mermaid);
       const id = `mermaid-${Math.random().toString(36).slice(2, 9)}`;
       const cleanCode = this.code.trim();
       const { svg } = await mermaid.render(id, cleanCode);

@@ -25,6 +25,7 @@ export const SlidesView: React.FC<SlidesViewProps> = ({
   const slides = useMemo(() => splitSlides(content), [content]);
   const [index, setIndex] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
+  const [isGridOpen, setIsGridOpen] = useState(false);
   const { isDebugActive, toggleDebug } = useDebugMode();
 
   const go = useCallback(
@@ -35,29 +36,44 @@ export const SlidesView: React.FC<SlidesViewProps> = ({
   );
 
   useEffect(() => {
-    if (readOnly) return;
+    if (compactChrome) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+
       if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
         e.preventDefault();
         go(1);
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         e.preventDefault();
         go(-1);
+      } else if (e.key === 'Escape' && isGridOpen) {
+        e.preventDefault();
+        setIsGridOpen(false);
       } else if (e.key === 'Escape' && fullscreen) {
+        e.preventDefault();
+        e.stopPropagation();
         setFullscreen(false);
+      } else if (e.key === 'g' || e.key === 'G') {
+        setIsGridOpen((g) => !g);
       } else if (e.key === 'f' || e.key === 'F') {
         setFullscreen((f) => !f);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, fullscreen, readOnly]);
+  }, [go, fullscreen, isGridOpen, compactChrome]);
 
-  const [prevContent, setPrevContent] = useState(content);
-  if (prevContent !== content) {
-    setPrevContent(content);
+  useEffect(() => {
     setIndex((prev) => Math.min(prev, Math.max(0, slides.length - 1)));
-  }
+  }, [slides.length]);
 
   const current = slides[index] || '';
   const separatorsCount = useMemo(() => countSlideSeparators(content), [content]);
@@ -88,7 +104,7 @@ export const SlidesView: React.FC<SlidesViewProps> = ({
         color: fullscreen ? '#f5f5f5' : 'var(--knit-text)',
         position: fullscreen ? 'fixed' : 'relative',
         inset: fullscreen ? 0 : undefined,
-        zIndex: fullscreen ? 9999 : undefined,
+        zIndex: fullscreen ? 'var(--knit-z-fullscreen)' : undefined,
       }}
     >
       <DocViewChrome
@@ -116,6 +132,15 @@ export const SlidesView: React.FC<SlidesViewProps> = ({
             </button>
             <button
               type="button"
+              className={`knit-btn ${isGridOpen ? 'knit-btn-primary' : ''}`}
+              onClick={() => setIsGridOpen((g) => !g)}
+              data-tooltip="Vue grille des diapositives (G)"
+              style={{ fontSize: 11 }}
+            >
+              Grille
+            </button>
+            <button
+              type="button"
               className="knit-btn"
               onClick={() => setFullscreen((f) => !f)}
               data-tooltip="Plein écran (F)"
@@ -127,33 +152,127 @@ export const SlidesView: React.FC<SlidesViewProps> = ({
         }
       />
 
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: fullscreen ? 48 : 32,
-          overflow: 'auto',
-        }}
-        onClick={() => go(1)}
-      >
-        {slides.length === 0 ? (
-          <p style={{ color: 'var(--knit-text-muted)' }}>
-            Aucune diapositive. Séparez le contenu par des lignes <code>---</code>.
-          </p>
-        ) : (
+      {!compactChrome && slides.length > 0 && (
+        <div
+          style={{
+            height: 3,
+            width: '100%',
+            backgroundColor: 'var(--knit-border)',
+            flexShrink: 0,
+          }}
+        >
           <div
             style={{
-              maxWidth: 880,
-              width: '100%',
-              fontSize: fullscreen ? 28 : 20,
-              lineHeight: 1.45,
+              height: '100%',
+              width: `${Math.round(((index + 1) / slides.length) * 100)}%`,
+              backgroundColor: 'var(--knit-primary)',
+              transition: 'width 160ms ease',
             }}
-            dangerouslySetInnerHTML={{ __html: renderSlideHtml(current) }}
           />
-        )}
-      </div>
+        </div>
+      )}
+
+      {isGridOpen ? (
+        <div
+          style={{
+            flex: 1,
+            overflow: 'auto',
+            padding: 20,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+            gap: 14,
+            alignContent: 'start',
+          }}
+        >
+          {slides.map((slideMd, idx) => {
+            const active = idx === index;
+            const firstLine =
+              slideMd
+                .split('\n')
+                .map((l) => l.replace(/^#+\s*/, '').trim())
+                .find(Boolean) || `Diapositive ${idx + 1}`;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  setIndex(idx);
+                  setIsGridOpen(false);
+                }}
+                style={{
+                  textAlign: 'left',
+                  padding: 12,
+                  borderRadius: 'var(--knit-radius-md)',
+                  border: active ? '2px solid var(--knit-primary)' : '1px solid var(--knit-border)',
+                  backgroundColor: 'var(--knit-surface)',
+                  color: 'inherit',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--knit-primary)' }}>
+                  #{idx + 1}
+                </span>
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {firstLine}
+                </span>
+                <span
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--knit-text-muted)',
+                    maxHeight: 42,
+                    overflow: 'hidden',
+                  }}
+                >
+                  {slideMd.slice(0, 120)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: fullscreen ? 48 : 32,
+            overflow: 'auto',
+          }}
+          onClick={(e) => {
+            if ((window.getSelection()?.toString() || '').length > 0) return;
+            if ((e.target as HTMLElement | null)?.closest('a, button, input, code, pre')) return;
+            go(1);
+          }}
+        >
+          {slides.length === 0 ? (
+            <p style={{ color: 'var(--knit-text-muted)' }}>
+              Aucune diapositive. Séparez le contenu par des lignes <code>---</code>.
+            </p>
+          ) : (
+            <div
+              style={{
+                maxWidth: 880,
+                width: '100%',
+                fontSize: fullscreen ? 28 : 20,
+                lineHeight: 1.45,
+              }}
+              dangerouslySetInnerHTML={{ __html: renderSlideHtml(current) }}
+            />
+          )}
+        </div>
+      )}
 
       {isDebugActive && (
         <SlidesDebugHUD

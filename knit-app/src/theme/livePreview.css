@@ -138,7 +138,7 @@
   border-bottom: 1px solid var(--knit-primary-alpha);
   padding-bottom: 1px;
   cursor: pointer;
-  transition: all var(--knit-duration-fast);
+  transition: border-color var(--knit-duration-fast);
 }
 
 .knit-preview-link:hover {
@@ -152,7 +152,7 @@
   border-bottom: 1px dashed var(--knit-primary-alpha);
   padding: 0 2px 1px 2px;
   border-radius: var(--knit-radius-xs);
-  transition: all var(--knit-duration-fast);
+  transition: background-color var(--knit-duration-fast), border-color var(--knit-duration-fast);
 }
 
 .knit-preview-wikilink:hover {
@@ -657,7 +657,7 @@ details.knit-html-details {
   font-weight: 500;
   vertical-align: baseline;
   cursor: pointer;
-  transition: all var(--knit-duration-fast);
+  transition: color var(--knit-duration-fast), border-color var(--knit-duration-fast);
 }
 
 .knit-preview-tag:hover {
@@ -872,7 +872,7 @@ details.knit-html-details {
 .knit-rendered-table .knit-preview-wikilink {
   cursor: pointer;
   display: inline-block;
-  transition: all var(--knit-duration-fast);
+  transition: color var(--knit-duration-fast), filter var(--knit-duration-fast);
 }
 
 .knit-rendered-table .knit-preview-link:hover,
@@ -932,7 +932,7 @@ details.knit-html-details {
   user-select: none;
   font-size: 11px;
   font-weight: 700;
-  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.15s ease, background-color 0.15s ease;
   vertical-align: middle;
   border: 1.5px solid var(--knit-border);
   background-color: var(--knit-surface);
@@ -948,7 +948,7 @@ details.knit-html-details {
   text-decoration: line-through;
   color: var(--knit-text-muted) !important;
   opacity: 0.55;
-  transition: all var(--knit-duration-fast);
+  transition: opacity var(--knit-duration-fast), color var(--knit-duration-fast);
 }
 
 .knit-task-cancelled-text {
@@ -1156,7 +1156,7 @@ details.knit-html-details {
   font-weight: 500;
   color: var(--knit-text-muted);
   cursor: pointer;
-  transition: all var(--knit-duration-fast);
+  transition: background-color var(--knit-duration-fast), color var(--knit-duration-fast), border-color var(--knit-duration-fast);
 }
 
 .knit-code-copy-btn:hover {

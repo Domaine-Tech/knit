@@ -133,18 +133,13 @@ export const NetworkInvitePanel: React.FC<NetworkInvitePanelProps> = ({
             style={{ flex: 1, fontFamily: 'var(--knit-font-mono)', fontSize: 11 }}
           />
           <button
+            type="button"
             onClick={() => handleConnect()}
             disabled={isConnecting || !invitationInput.trim()}
-            className="knit-btn"
+            className="knit-btn knit-btn-solid"
             style={{
               padding: '4px 14px',
-              backgroundColor: 'var(--knit-primary)',
-              color: '#FFFFFF',
-              borderRadius: 'var(--knit-radius-sm)',
-              fontWeight: 600,
               fontSize: 12,
-              display: 'flex',
-              alignItems: 'center',
               gap: 6,
               opacity: isConnecting || !invitationInput.trim() ? 0.6 : 1,
               cursor: isConnecting || !invitationInput.trim() ? 'not-allowed' : 'pointer',
@@ -200,7 +195,7 @@ export const NetworkInvitePanel: React.FC<NetworkInvitePanelProps> = ({
                     </div>
                   </div>
                   {isConnected ? (
-                    <span style={{ fontSize: 11, color: '#10B981', fontWeight: 600 }}>Connecté</span>
+                    <span style={{ fontSize: 11, color: 'var(--knit-success)', fontWeight: 600 }}>Connecté</span>
                   ) : lp.invitation_code ? (
                     <button
                       onClick={() => handleConnect(lp.invitation_code)}

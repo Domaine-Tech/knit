@@ -1,5 +1,6 @@
 import React from 'react';
 import { KnitSelect } from '../Form/KnitSelect';
+import { ModalShell } from '../Common/ModalShell';
 
 interface KanbanCreateModalProps {
   name: string;
@@ -19,40 +20,17 @@ export const KanbanCreateModal: React.FC<KanbanCreateModalProps> = ({
   onClose,
 }) => {
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 9999,
-        backdropFilter: 'blur(2px)',
-      }}
-      onClick={onClose}
+    <ModalShell
+      isOpen
+      onClose={onClose}
+      title="Nouveau tableau Kanban"
+      icon="kanban"
+      width={440}
+      bodyPadding="18px 22px"
     >
-      <div
-        style={{
-          backgroundColor: 'var(--knit-surface)',
-          border: '1px solid var(--knit-border)',
-          borderRadius: 'var(--knit-radius-md)',
-          padding: '22px 26px',
-          width: 440,
-          maxWidth: '90vw',
-          boxShadow: 'var(--knit-shadow-lg)',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 style={{ margin: '0 0 8px', fontSize: 16, color: 'var(--knit-text)' }}>
-          Nouveau tableau Kanban
-        </h3>
-        <p style={{ margin: '0 0 16px', fontSize: 12, color: 'var(--knit-text-muted)', lineHeight: 1.5 }}>
-          Créez un fichier Markdown dédié pour gérer un projet, vos tâches personnelles ou celles de votre équipe.
-        </p>
+      <p style={{ margin: '0 0 16px', fontSize: 12, color: 'var(--knit-text-muted)', lineHeight: 1.5 }}>
+        Créez un fichier Markdown dédié pour gérer un projet, vos tâches personnelles ou celles de votre équipe.
+      </p>
         <form onSubmit={onSubmit}>
           <div style={{ marginBottom: 12 }}>
             <label className="knit-label" style={{ marginBottom: 4, display: 'block' }}>
@@ -94,7 +72,6 @@ export const KanbanCreateModal: React.FC<KanbanCreateModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

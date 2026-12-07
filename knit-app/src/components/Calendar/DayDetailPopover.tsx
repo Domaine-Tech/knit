@@ -1,5 +1,6 @@
 import React from 'react';
 import { DuotoneIcon } from '../Icons/DuotoneIcon';
+import { ModalShell } from '../Common/ModalShell';
 import type { CalendarEvent, CalendarOpenFileOpts } from '../../types';
 import {
   formatEventTime,
@@ -42,53 +43,20 @@ export const DayDetailPopover: React.FC<DayDetailPopoverProps> = ({
   });
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.45)',
-        backdropFilter: 'blur(2px)',
-        zIndex: 9998,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-      onClick={onClose}
-    >
-      <div
-        style={{
-          width: 480,
-          maxWidth: '92vw',
-          maxHeight: '80vh',
-          backgroundColor: 'var(--knit-surface)',
-          border: '1px solid var(--knit-border)',
-          borderRadius: 'var(--knit-radius-md)',
-          boxShadow: 'var(--knit-shadow-lg)',
-          display: 'flex',
-          flexDirection: 'column',
-          color: 'var(--knit-text)',
-          overflow: 'hidden',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div
-          style={{
-            padding: '12px 16px',
-            borderBottom: '1px solid var(--knit-border)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          <DuotoneIcon name="calendar" size={16} />
-          <div style={{ flex: 1 }}>
-            <h4 style={{ margin: 0, fontSize: 14, fontWeight: 600, textTransform: 'capitalize' }}>
-              {formattedDate}
-            </h4>
-            <span style={{ fontSize: 11, color: 'var(--knit-text-muted)' }}>
-              {events.length} événement(s) planifié(s)
-            </span>
-          </div>
+    <ModalShell
+      isOpen
+      onClose={onClose}
+      title={<span style={{ textTransform: 'capitalize' }}>{formattedDate}</span>}
+      icon="calendar"
+      width={480}
+      maxHeight="80vh"
+      zIndex="var(--knit-z-modal-nested)"
+      nested
+      headerExtra={
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+          <span style={{ fontSize: 11, color: 'var(--knit-text-muted)', fontWeight: 400 }}>
+            {events.length} événement(s)
+          </span>
           <button
             type="button"
             className="knit-btn"
@@ -96,22 +64,16 @@ export const DayDetailPopover: React.FC<DayDetailPopoverProps> = ({
               onClose();
               onAddEvent(date);
             }}
-            style={{ fontSize: 11, padding: '3px 8px', display: 'flex', alignItems: 'center', gap: 4 }}
+            style={{ fontSize: 11, padding: '3px 8px', height: 24, gap: 4 }}
           >
             <DuotoneIcon name="plus" size={12} />
             <span>Ajouter</span>
           </button>
-          <button
-            type="button"
-            className="knit-btn"
-            onClick={onClose}
-            style={{ padding: 4, background: 'transparent', border: 'none' }}
-          >
-            <DuotoneIcon name="close" size={14} />
-          </button>
         </div>
-
-        <div style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      }
+      bodyPadding={12}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {events.length === 0 ? (
             <p style={{ color: 'var(--knit-text-muted)', fontSize: 13, textAlign: 'center', margin: '20px 0' }}>
               Aucun événement ce jour.
@@ -222,8 +184,7 @@ export const DayDetailPopover: React.FC<DayDetailPopoverProps> = ({
               );
             })
           )}
-        </div>
       </div>
-    </div>
+    </ModalShell>
   );
 };

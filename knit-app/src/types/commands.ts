@@ -17,6 +17,7 @@ export interface CommandItem {
 export interface CommandRegistryOptions {
   splitTabId: string | null;
   activeTab: Tab | null | undefined;
+  focusedGroupId?: 1 | 2;
   isZenMode: boolean;
   theme: ThemeMode;
   setIsZenMode: (fn: (prev: boolean) => boolean) => void;
@@ -30,6 +31,7 @@ export interface CommandRegistryOptions {
   handlePackageContext: () => void;
   /** Ouvre la modale Agenda global (optionnellement sur une date ISO). */
   handleOpenGlobalAgenda: (iso?: string) => void;
+  handleOpenGlobalSearch?: () => void;
 }
 
 export interface KnitShortcutsProps {
@@ -41,4 +43,5 @@ export interface KnitShortcutsProps {
   handleSaveActiveNote: () => void;
   handleNewNote: () => void;
   handleOpenGlobalAgenda?: () => void;
+  handleOpenGlobalSearch?: () => void;
 }

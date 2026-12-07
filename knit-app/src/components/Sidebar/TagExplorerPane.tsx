@@ -100,7 +100,10 @@ export const TagExplorerPane: React.FC<TagExplorerPaneProps> = ({ onSelectFile }
           />
           {filterText && (
             <button
+              type="button"
               onClick={() => setFilterText('')}
+              aria-label="Effacer le filtre des tags"
+              data-tooltip="Effacer le filtre"
               style={{
                 background: 'none',
                 border: 'none',
@@ -145,8 +148,9 @@ export const TagExplorerPane: React.FC<TagExplorerPaneProps> = ({ onSelectFile }
             return (
               <button
                 key={t.tag}
+                type="button"
                 onClick={(e) => handleTagClick(t.tag, e.ctrlKey || e.metaKey)}
-                title={`Cliquer pour filtrer • Ctrl+Clic pour sélection multiple (${t.count} notes)`}
+                data-tooltip={`Cliquer pour filtrer • Ctrl+Clic pour sélection multiple (${t.count} notes)`}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',

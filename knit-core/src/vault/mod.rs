@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod config;
 pub mod crdt_state;
+pub mod harness;
 pub mod hash;
 pub mod identity;
 pub mod init;
@@ -15,6 +16,7 @@ pub use assets::*;
 pub use config::{
     load_vault_config, save_vault_config, TrashMode, VaultLocalConfig,
 };
+pub use harness::*;
 pub use hash::{compute_blake3_hash, compute_file_blake3};
 pub use identity::*;
 pub use init::{

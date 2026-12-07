@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import type { FileNode } from '../../types';
+import React, { useState } from 'react';
+import type { ConnectedPeerInfo, FileNode } from '../../types';
 import { vaultStore } from '../../stores/vaultStore';
 import { DuotoneIcon } from '../Icons/DuotoneIcon';
 import { contextMenu } from '../../stores/contextMenuStore';
-import { networkStore } from '../../stores/networkStore';
 import { tabStore } from '../../stores/tabStore';
 import {
   buildConvertDocTypeMenuItem,
@@ -21,11 +20,16 @@ interface TreeNodeProps {
   node: FileNode;
   activePath: string | null;
   selectedPath?: string | null;
+  selectedPaths?: Set<string>;
+  collaborators?: ConnectedPeerInfo[];
+  peerAvatarDataUrls?: Map<string, string>;
   onSelectTreeNode?: (path: string, isDir: boolean, name: string) => void;
+  onToggleMultiSelect?: (path: string) => void;
   onSelectFile: (path: string, preview: boolean) => void;
   onMiddleClickFile: (path: string) => void;
   onRenameFile?: (path: string) => void;
   onDeletePath?: (path: string, isDir: boolean, name: string) => void;
+  onMoveNode?: (srcPath: string, destPath: string) => void;
   depth?: number;
   defaultExpanded?: boolean;
   searchQuery?: string;
@@ -73,15 +77,20 @@ const HighlightedText: React.FC<{ text: string; query?: string }> = ({ text, que
   );
 };
 
-export const TreeNode: React.FC<TreeNodeProps> = ({
+export const TreeNode: React.FC<TreeNodeProps> = React.memo(({
   node,
   activePath,
   selectedPath,
+  selectedPaths,
+  collaborators = [],
+  peerAvatarDataUrls,
   onSelectTreeNode,
+  onToggleMultiSelect,
   onSelectFile,
   onMiddleClickFile,
   onRenameFile,
   onDeletePath,
+  onMoveNode,
   depth = 0,
   defaultExpanded = false,
   searchQuery = '',
@@ -102,13 +111,7 @@ export const TreeNode: React.FC<TreeNodeProps> = ({
 
   const isSearchActive = Boolean(searchQuery && searchQuery.trim().length > 0);
   const [isManualOpen, setIsManualOpen] = useState<boolean | null>(null);
-  const [, setTick] = useState(0);
-
-  useEffect(() => {
-    return networkStore.subscribe(() => {
-      setTick((t) => t + 1);
-    });
-  }, []);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   // Déplié si l'utilisateur a explicitement cliqué, sinon auto : recherche active, "Déplier tout" ou parent de la note active
   const isOpen =
@@ -130,9 +133,10 @@ export const TreeNode: React.FC<TreeNodeProps> = ({
     });
   };
 
-  const isSelected = selectedPath
-    ? node.path === selectedPath
-    : (!node.is_dir && node.path === activePath);
+  const isSelected = Boolean(
+    (selectedPaths && selectedPaths.size > 0 && selectedPaths.has(node.path)) ||
+      (selectedPath ? node.path === selectedPath : !node.is_dir && node.path === activePath)
+  );
 
   const handleMouseDown = preventMiddleCompass;
 
@@ -147,6 +151,10 @@ export const TreeNode: React.FC<TreeNodeProps> = ({
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if ((e.ctrlKey || e.metaKey) && onToggleMultiSelect) {
+      onToggleMultiSelect(node.path);
+      return;
+    }
     onSelectTreeNode?.(node.path, node.is_dir, node.name);
     if (node.is_dir) {
       toggleOpen();
@@ -343,11 +351,35 @@ export const TreeNode: React.FC<TreeNodeProps> = ({
         onAuxClick={handleAuxClick}
         onContextMenu={handleContextMenu}
         onKeyDown={handleKeyDown}
-        draggable={!node.is_dir}
+        draggable
         onDragStart={(e) => {
           e.dataTransfer.setData('text/plain', node.path);
           e.dataTransfer.setData('application/knit-file', node.path);
           e.dataTransfer.effectAllowed = 'copyMove';
+        }}
+        onDragOver={(e) => {
+          if (!node.is_dir || !onMoveNode) return;
+          if (e.dataTransfer.types.includes('application/knit-file')) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = 'move';
+            if (!isDragOver) setIsDragOver(true);
+          }
+        }}
+        onDragLeave={() => {
+          if (isDragOver) setIsDragOver(false);
+        }}
+        onDrop={(e) => {
+          if (!node.is_dir || !onMoveNode) return;
+          setIsDragOver(false);
+          const src = e.dataTransfer.getData('application/knit-file');
+          if (!src || src === node.path || node.path.startsWith(src + '/')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const baseName = src.split('/').pop();
+          if (!baseName) return;
+          const dest = `${node.path}/${baseName}`;
+          if (dest !== src) onMoveNode(src, dest);
         }}
         onFocus={() => onSelectTreeNode?.(node.path, node.is_dir, node.name)}
         style={{
@@ -359,12 +391,16 @@ export const TreeNode: React.FC<TreeNodeProps> = ({
           borderRadius: 'var(--knit-radius-sm)',
           cursor: 'pointer',
           outline: 'none',
-          backgroundColor: isSelected
+          backgroundColor: isDragOver
             ? 'var(--knit-primary-alpha)'
-            : 'transparent',
-          boxShadow: isSelected
-            ? 'inset 0 0 0 1px var(--knit-primary-alpha)'
-            : 'none',
+            : isSelected
+              ? 'var(--knit-primary-alpha)'
+              : 'transparent',
+          boxShadow: isDragOver
+            ? 'inset 0 0 0 1px var(--knit-primary)'
+            : isSelected
+              ? 'inset 0 0 0 1px var(--knit-primary-alpha)'
+              : 'none',
           color: isSelected
             ? 'var(--knit-primary)'
             : 'var(--knit-text)',
@@ -407,29 +443,27 @@ export const TreeNode: React.FC<TreeNodeProps> = ({
               const iconName = docTypeToIconName(docType);
 
               return (
-                <DuotoneIcon
-                  name={iconName}
-                  size={14}
-                  style={iconName !== 'file-markdown' ? { color: 'var(--knit-primary)' } : undefined}
-                  title={docTypeDescription(docType)}
-                />
+                <span style={{ display: 'inline-flex', alignItems: 'center' }} data-tooltip={docTypeDescription(docType)}>
+                  <DuotoneIcon
+                    name={iconName}
+                    size={14}
+                    style={iconName !== 'file-markdown' ? { color: 'var(--knit-primary)' } : undefined}
+                  />
+                </span>
               );
             })()}
             {vaultStore.isPinned(node.path) && (
-              <span style={{ display: 'inline-flex', alignItems: 'center' }} title="Note épinglée aux favoris">
+              <span style={{ display: 'inline-flex', alignItems: 'center' }} data-tooltip="Note épinglée aux favoris">
                 <DuotoneIcon name="pin" size={11} style={{ color: 'var(--knit-primary)' }} />
               </span>
             )}
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
               <HighlightedText text={node.name} query={searchQuery} />
             </span>
-            {(() => {
-              const collaborators = networkStore.getCollaboratorsForFile(node.path);
-              if (collaborators.length === 0) return null;
-              return (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'auto', flexShrink: 0 }}>
-                  {collaborators.slice(0, 2).map((collab) => {
-                    const avatarUrl = networkStore.peerAvatarDataUrls.get(collab.peer_id);
+            {collaborators.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'auto', flexShrink: 0 }}>
+                {collaborators.slice(0, 2).map((collab) => {
+                  const avatarUrl = peerAvatarDataUrls?.get(collab.peer_id);
                     return avatarUrl ? (
                       <img
                         key={collab.peer_id}
@@ -507,8 +541,7 @@ export const TreeNode: React.FC<TreeNodeProps> = ({
                     </div>
                   )}
                 </div>
-              );
-            })()}
+              )}
           </>
         )}
       </div>
@@ -535,4 +568,4 @@ export const TreeNode: React.FC<TreeNodeProps> = ({
       )}
     </div>
   );
-};
+});

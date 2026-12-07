@@ -6,7 +6,6 @@ use crate::vault::identity::{
     is_unnamed_display, load_or_create_profile_in, load_or_generate_identity_in, read_profile_in,
     save_profile_in, vault_identity_dir, UserProfile, UNNAMED_DISPLAY_NAME,
 };
-use fs4::FileExt;
 use iroh::SecretKey;
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};

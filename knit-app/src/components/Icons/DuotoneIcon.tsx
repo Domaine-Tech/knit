@@ -233,7 +233,7 @@ export const DuotoneIcon: React.FC<DuotoneIconProps> = ({
           <polyline
             points="96,256 208,368 416,160"
             fill="none"
-            stroke="var(--knit-primary)"
+            stroke={primaryStroke}
             strokeWidth="44"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -245,14 +245,14 @@ export const DuotoneIcon: React.FC<DuotoneIconProps> = ({
           <>
             <polygon
               points="256,48 464,432 48,432"
-              fill="#F59E0B"
+              fill={primaryStroke}
               fillOpacity="0.2"
-              stroke="#F59E0B"
-              strokeWidth="32"
+              stroke={primaryStroke}
+              strokeWidth="40"
               strokeLinejoin="round"
             />
-            <line x1="256" y1="192" x2="256" y2="288" stroke="#F59E0B" strokeWidth="32" strokeLinecap="round" />
-            <circle cx="256" cy="360" r="16" fill="#F59E0B" />
+            <line x1="256" y1="192" x2="256" y2="288" stroke={primaryStroke} strokeWidth="40" strokeLinecap="round" />
+            <circle cx="256" cy="360" r="18" fill={primaryStroke} />
           </>
         );
 

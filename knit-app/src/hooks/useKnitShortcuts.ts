@@ -16,10 +16,13 @@ export function useKnitShortcuts({
   handleSaveActiveNote,
   handleNewNote,
   handleOpenGlobalAgenda,
+  handleOpenGlobalSearch,
 }: KnitShortcutsProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const isMod = e.ctrlKey || e.metaKey;
+      const focusedGroup: 1 | 2 = tabStore.activeGroupId === 2 && tabStore.isSplit ? 2 : 1;
+      const focusedTab = focusedGroup === 2 ? tabStore.splitTab : tabStore.activeTab;
 
       // Quick Switcher (Ctrl+O)
       if (isMod && !e.shiftKey && e.key.toLowerCase() === 'o') {
@@ -42,14 +45,21 @@ export function useKnitShortcuts({
         return;
       }
 
-      // Mode Lecture / Zen (Ctrl+Shift+F - US B-055)
+      // Recherche globale dans tout le coffre (Ctrl+Shift+F)
       if (isMod && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        handleOpenGlobalSearch?.();
+        return;
+      }
+
+      // Mode Lecture / Zen (Ctrl+Shift+L - US B-055)
+      if (isMod && e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
         setIsZenMode((z) => {
           const next = !z;
           toast.info(
             next
-              ? 'Mode lecture activé — édition désactivée, liens au clic simple (Ctrl+Shift+F pour quitter)'
+              ? 'Mode lecture activé — édition désactivée, liens au clic simple (Ctrl+Shift+L pour quitter)'
               : 'Mode lecture désactivé'
           );
           return next;
@@ -57,8 +67,9 @@ export function useKnitShortcuts({
         return;
       }
 
-      // Échap quitte le mode lecture (hors champs de saisie)
+      // Échap quitte le mode lecture (hors champs de saisie et hors modales ouvertes)
       if (e.key === 'Escape' && !isMod) {
+        if (document.querySelector('[role="dialog"]')) return;
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable) {
           return;
@@ -86,13 +97,9 @@ export function useKnitShortcuts({
 
       // Bascule universelle Source </> ↔ Rendu (Ctrl+E - US B-030d)
       if (isMod && !e.shiftKey && e.key.toLowerCase() === 'e') {
-        const active =
-          tabStore.activeGroupId === 2 && tabStore.isSplit
-            ? tabStore.splitTab
-            : tabStore.activeTab;
-        if (active?.docType === 'image') return;
+        if (focusedTab?.docType === 'image') return;
         e.preventDefault();
-        tabStore.toggleViewMode();
+        tabStore.toggleViewMode(focusedTab?.id, focusedGroup);
         return;
       }
 
@@ -125,9 +132,9 @@ export function useKnitShortcuts({
       // Raccourci Kanban rapide (Ctrl+Shift+K)
       if (isMod && e.shiftKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (tabStore.activeTab && tabStore.activeTab.docType !== 'image') {
-          const nextType = tabStore.activeTab.docType === 'kanban' ? 'note' : 'kanban';
-          vaultStore.convertDocumentType(tabStore.activeTab.path, nextType);
+        if (focusedTab && focusedTab.docType !== 'image') {
+          const nextType = focusedTab.docType === 'kanban' ? 'note' : 'kanban';
+          vaultStore.convertDocumentType(focusedTab.path, nextType);
         }
         return;
       }
@@ -137,9 +144,8 @@ export function useKnitShortcuts({
         handleSaveActiveNote();
       } else if (isMod && !e.shiftKey && e.key.toLowerCase() === 'w') {
         e.preventDefault();
-        const active = (tabStore.activeGroupId === 2 && tabStore.isSplit) ? tabStore.splitTab : tabStore.activeTab;
-        if (active) {
-          tabStore.closeTab(active.id, (tabStore.activeGroupId === 2 && tabStore.isSplit) ? 2 : 1);
+        if (focusedTab) {
+          tabStore.closeTab(focusedTab.id, focusedGroup);
         }
       } else if (isMod && e.shiftKey && e.key.toLowerCase() === 't') {
         e.preventDefault();
@@ -147,11 +153,11 @@ export function useKnitShortcuts({
       } else if (isMod && e.key === 'Tab') {
         e.preventDefault();
         if (e.shiftKey) {
-          tabStore.prevTab();
+          tabStore.prevTab(focusedGroup);
         } else {
-          tabStore.nextTab();
+          tabStore.nextTab(focusedGroup);
         }
-      } else if (isMod && !e.shiftKey && e.key.toLowerCase() === 'n') {
+      } else if (isMod && !e.shiftKey && (e.key.toLowerCase() === 'n' || e.key.toLowerCase() === 't')) {
         e.preventDefault();
         handleNewNote();
       } else if (isMod && !e.shiftKey && e.key.toLowerCase() === 'z') {
@@ -177,10 +183,13 @@ export function useKnitShortcuts({
           editorDom.focus();
         }
       } else if (isMod && e.key >= '1' && e.key <= '8') {
+        e.preventDefault();
         const index = parseInt(e.key, 10) - 1;
-        tabStore.goToTab(index);
+        tabStore.goToTab(index, focusedGroup);
       } else if (isMod && e.key === '9') {
-        tabStore.goToTab(tabStore.tabs.length - 1);
+        e.preventDefault();
+        const list = focusedGroup === 2 ? tabStore.group2Tabs : tabStore.tabs;
+        tabStore.goToTab(list.length - 1, focusedGroup);
       }
     };
 
@@ -197,5 +206,6 @@ export function useKnitShortcuts({
     handleSaveActiveNote,
     handleNewNote,
     handleOpenGlobalAgenda,
+    handleOpenGlobalSearch,
   ]);
 }

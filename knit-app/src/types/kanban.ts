@@ -16,6 +16,8 @@ export interface KanbanCard {
   status: TaskStatus;
   priority?: TaskPriority;
   rawText: string;
+  /** Sous-lignes indentées (sous-tâches, notes) préservées lors de la sérialisation. */
+  subLines?: string[];
 }
 
 export interface KanbanColumn {
@@ -23,6 +25,8 @@ export interface KanbanColumn {
   title: string;
   color?: string;
   cards: KanbanCard[];
+  /** Lignes libres (paragraphes, blocs de code, ###, callouts) préservées dans la colonne. */
+  extraLines?: string[];
 }
 
 export interface KanbanBoard {

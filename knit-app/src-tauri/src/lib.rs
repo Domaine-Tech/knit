@@ -122,7 +122,6 @@ pub fn run() {
             delete_vault_path,
             trash_vault_path,
             restore_vault_path,
-            commit_vault_trash,
             pick_vault_folder,
             is_vault_initialized,
             init_vault,
@@ -175,7 +174,6 @@ pub fn run() {
             get_vault_tasks,
             update_task_status,
             get_vault_tags,
-            get_suggest_index,
             get_calendar_index,
             update_calendar_event_date,
             get_vault_index,
@@ -184,6 +182,11 @@ pub fn run() {
             open_external_path,
             set_tray_network_status,
             set_tray_relaunch_enabled,
+            ensure_vault_harness,
+            inspect_vault_harness,
+            sync_vault_harness,
+            reset_vault_harness_file,
+            set_vault_harness_auto_update,
         ])
         .run(tauri::generate_context!())
         .expect("Erreur lors de l'exécution de l'application Knit Tauri");

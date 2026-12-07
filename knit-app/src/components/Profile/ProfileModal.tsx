@@ -5,6 +5,7 @@ import type { UserProfile } from '../../types';
 import { vaultStore } from '../../stores/vaultStore';
 import { toast } from '../../stores/toastStore';
 import { DuotoneIcon } from '../Icons/DuotoneIcon';
+import { ModalShell } from '../Common/ModalShell';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -122,69 +123,47 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
   const initials = `${(profile.first_name[0] || 'M')}${(profile.last_name[0] || '')}`.toUpperCase();
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.55)',
-        backdropFilter: 'blur(3px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 2100,
-        animation: 'fadeIn 120ms ease',
-      }}
-      onClick={onClose}
-    >
-      <div
-        style={{
-          width: 540,
-          maxHeight: '88vh',
-          backgroundColor: 'var(--knit-surface)',
-          border: '1px solid var(--knit-border)',
-          borderRadius: 'var(--knit-radius-lg)',
-          boxShadow: 'var(--knit-shadow-lg)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header Modal */}
-        <div
-          style={{
-            padding: '16px 20px',
-            borderBottom: '1px solid var(--knit-border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <DuotoneIcon name="user" size={18} style={{ color: 'var(--knit-primary)' }} />
-            <div>
-              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--knit-text)' }}>
-                Profil Collaborateur & Identité
-              </h3>
-              <div style={{ fontSize: 11, color: 'var(--knit-text-muted)' }}>
-                Stocké localement dans <code style={{ fontFamily: 'var(--knit-font-mono)' }}>.knit/identity/profile.json</code>
-              </div>
-            </div>
-          </div>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Profil Collaborateur & Identité"
+      icon="user"
+      width={540}
+      maxHeight="88vh"
+      zIndex="var(--knit-z-modal-nested)"
+      nested
+      bodyPadding={20}
+      footer={
+        <>
           <button
-            onClick={onClose}
+            type="button"
             className="knit-btn"
-            style={{ padding: 4, borderRadius: 'var(--knit-radius-xs)', color: 'var(--knit-text-muted)' }}
+            onClick={onClose}
+            disabled={isSaving}
+            style={{ padding: '6px 14px', fontSize: 12 }}
           >
-            <DuotoneIcon name="x" size={16} />
+            Annuler
           </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={isSaving}
+            className="knit-btn knit-btn-solid"
+            style={{
+              padding: '6px 18px',
+              fontSize: 12,
+              cursor: isSaving ? 'not-allowed' : 'pointer',
+            }}
+          >
+            {isSaving ? 'Enregistrement...' : 'Enregistrer le profil'}
+          </button>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div style={{ fontSize: 11, color: 'var(--knit-text-muted)', marginTop: -6 }}>
+          Stocké localement dans <code style={{ fontFamily: 'var(--knit-font-mono)' }}>.knit/identity/profile.json</code>
         </div>
-
-        {/* Corps du formulaire */}
-        <div style={{ padding: 20, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Section Avatar */}
           <div
             style={{
@@ -394,7 +373,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
                   checked={!profile.share_email_p2p}
                   onChange={(e) => handleChange('share_email_p2p', !e.target.checked)}
                 />
-                <span style={{ fontSize: 11, fontWeight: 600, color: !profile.share_email_p2p ? '#10B981' : 'var(--knit-text-secondary)' }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: !profile.share_email_p2p ? 'var(--knit-success)' : 'var(--knit-text-secondary)' }}>
                   {!profile.share_email_p2p ? 'Actif' : 'Désactivé'}
                 </span>
               </label>
@@ -437,48 +416,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
               <span>{isApplyingGit ? 'Synchronisation...' : 'Appliquer à Git'}</span>
             </button>
           </div>
-        </div>
-
-        {/* Footer Actions */}
-        <div
-          style={{
-            padding: '14px 20px',
-            borderTop: '1px solid var(--knit-border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'flex-end',
-            gap: 10,
-            backgroundColor: 'var(--knit-surface)',
-          }}
-        >
-          <button
-            type="button"
-            className="knit-btn"
-            onClick={onClose}
-            disabled={isSaving}
-            style={{ padding: '6px 14px', fontSize: 12 }}
-          >
-            Annuler
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={isSaving}
-            className="knit-btn knit-btn-primary"
-            style={{
-              padding: '6px 18px',
-              fontSize: 12,
-              fontWeight: 600,
-              backgroundColor: 'var(--knit-primary)',
-              color: '#FFFFFF',
-              borderRadius: 'var(--knit-radius-sm)',
-              cursor: isSaving ? 'not-allowed' : 'pointer',
-            }}
-          >
-            {isSaving ? 'Enregistrement...' : 'Enregistrer le profil'}
-          </button>
-        </div>
       </div>
-    </div>
+    </ModalShell>
   );
 };

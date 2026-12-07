@@ -3,12 +3,13 @@ use tauri::{AppHandle, Manager};
 use super::AppState;
 
 /// Met à jour le tooltip (et le titre) de l'icône tray selon l'état réseau.
-/// `status` : `offline` | `lan` | `connected`
+/// `status` : `offline` | `ready` | `lan` | `connected`
 #[tauri::command]
 pub async fn set_tray_network_status(app: AppHandle, status: String) -> Result<(), String> {
     let tooltip = match status.as_str() {
         "connected" => "Knit — connecté",
         "lan" => "Knit — réseau local strict",
+        "ready" => "Knit — prêt (P2P actif)",
         _ => "Knit — hors-ligne",
     };
 
@@ -19,7 +20,7 @@ pub async fn set_tray_network_status(app: AppHandle, status: String) -> Result<(
         {
             let _ = tray.set_title(Some(match status.as_str() {
                 "connected" => "●",
-                "lan" => "◐",
+                "lan" | "ready" => "◐",
                 _ => "○",
             }));
         }

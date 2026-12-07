@@ -15,6 +15,7 @@ import {
 } from './clipboardUtils';
 import { vaultStore } from '../stores/vaultStore';
 import { toast } from '../stores/toastStore';
+import { dialog } from '../stores/dialogStore';
 import {
   CONVERTIBLE_DOC_TYPES,
   defaultContentForDocType,
@@ -132,8 +133,13 @@ function joinVaultPath(parentDir: string, name: string): string {
   return base ? `${base}/${name}` : name;
 }
 
-function promptMarkdownName(title: string, defaultName: string): string | null {
-  const raw = window.prompt(title, defaultName);
+async function promptMarkdownName(title: string, defaultName: string): Promise<string | null> {
+  const raw = await dialog.prompt({
+    title,
+    defaultValue: defaultName,
+    placeholder: defaultName,
+    confirmLabel: 'Créer',
+  });
   if (!raw || !raw.trim()) return null;
   const trimmed = raw.trim();
   return trimmed.endsWith('.md') ? trimmed : `${trimmed}.md`;
@@ -161,27 +167,27 @@ export function buildCreateInFolderMenuItem(
           return;
         }
 
-        const cleanName = promptMarkdownName(
-          `Nouveau — ${label}${inLabel} :`,
-          defaultFileName
-        );
-        if (!cleanName) return;
-        const title = cleanName.replace(/\.md$/, '');
-        const relPath = joinVaultPath(parentDir, cleanName);
+        void (async () => {
+          const cleanName = await promptMarkdownName(
+            `Nouveau — ${label}${inLabel}`,
+            defaultFileName
+          );
+          if (!cleanName) return;
+          const title = cleanName.replace(/\.md$/, '');
+          const relPath = joinVaultPath(parentDir, cleanName);
 
-        if (type === 'kanban') {
-          void vaultStore.createKanbanFile(relPath, title).then((createdPath) => {
+          if (type === 'kanban') {
+            const createdPath = await vaultStore.createKanbanFile(relPath, title);
             toast.success(`${label} créé`, createdPath);
             onCreated?.(createdPath, type);
-          });
-          return;
-        }
+            return;
+          }
 
-        const content = defaultContentForDocType(type, title);
-        void vaultStore.createFile(relPath, content).then(() => {
+          const content = defaultContentForDocType(type, title);
+          await vaultStore.createFile(relPath, content);
           toast.success(`${label} créé`, relPath);
           onCreated?.(relPath, type);
-        });
+        })();
       },
     })
   );
@@ -192,16 +198,19 @@ export function buildCreateInFolderMenuItem(
       label: 'Dossier…',
       icon: 'folder-plus',
       onClick: () => {
-        const dirName = window.prompt(
-          `Nouveau dossier${inLabel} :`,
-          'nouveau-dossier'
-        );
-        if (!dirName || !dirName.trim()) return;
-        const relPath = joinVaultPath(parentDir, dirName.trim());
-        void vaultStore.createDir(relPath).then(() => {
+        void (async () => {
+          const dirName = await dialog.prompt({
+            title: `Nouveau dossier${inLabel}`,
+            defaultValue: 'nouveau-dossier',
+            placeholder: 'nouveau-dossier',
+            confirmLabel: 'Créer',
+          });
+          if (!dirName || !dirName.trim()) return;
+          const relPath = joinVaultPath(parentDir, dirName.trim());
+          await vaultStore.createDir(relPath);
           toast.success('Dossier créé', relPath);
           onCreated?.(relPath, 'dir');
-        });
+        })();
       },
     });
   }

@@ -52,11 +52,11 @@ export class ErrorBoundary extends Component<Props, State> {
               width: 48,
               height: 48,
               borderRadius: '50%',
-              backgroundColor: 'rgba(239, 68, 68, 0.15)',
+              backgroundColor: 'var(--knit-danger-soft)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#ef4444',
+              color: 'var(--knit-danger)',
             }}
           >
             <DuotoneIcon name="close" size={24} />

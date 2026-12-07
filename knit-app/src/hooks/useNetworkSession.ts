@@ -35,6 +35,8 @@ export function useNetworkSession() {
   const avatarDataUrl: string | null = networkStore.avatarDataUrl;
   const currentProfile: UserProfile | null = networkStore.currentProfile;
   const peerAvatarDataUrls: Map<string, string> = networkStore.peerAvatarDataUrls;
+  const divergentFiles = networkStore.divergentFiles;
+  const activityLog = networkStore.activityLog;
 
   const handleCopyCode = async (): Promise<void> => {
     if (!myCode) return;
@@ -102,6 +104,9 @@ export function useNetworkSession() {
     avatarDataUrl,
     currentProfile,
     peerAvatarDataUrls,
+    divergentFiles,
+    activityLog,
+    clearDivergentFile: (p: string) => networkStore.clearDivergentFile(p),
 
     handleCopyCode,
     handleCopyPin,

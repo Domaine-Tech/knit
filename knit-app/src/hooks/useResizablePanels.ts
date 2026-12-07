@@ -40,29 +40,35 @@ export function useResizablePanels() {
     window.addEventListener('mouseup', onMouseUp);
   }, []);
 
-  const handleSplitResizeStart = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    setIsDraggingSplit(true);
+  const handleSplitResizeStart = useCallback(
+    (e: React.MouseEvent, splitDirection: 'vertical' | 'horizontal' = 'vertical') => {
+      e.preventDefault();
+      setIsDraggingSplit(true);
 
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const container = splitContainerRef.current;
-      if (!container) return;
-      const rect = container.getBoundingClientRect();
-      const newRatio = (moveEvent.clientX - rect.left) / rect.width;
-      const clamped = Math.max(0.18, Math.min(0.82, newRatio));
-      setSplitRatio(clamped);
-      localStorage.setItem('knit-split-ratio', clamped.toString());
-    };
+      const onMouseMove = (moveEvent: MouseEvent) => {
+        const container = splitContainerRef.current;
+        if (!container) return;
+        const rect = container.getBoundingClientRect();
+        const rawRatio =
+          splitDirection === 'horizontal'
+            ? (moveEvent.clientY - rect.top) / rect.height
+            : (moveEvent.clientX - rect.left) / rect.width;
+        const clamped = Math.max(0.18, Math.min(0.82, rawRatio));
+        setSplitRatio(clamped);
+        localStorage.setItem('knit-split-ratio', clamped.toString());
+      };
 
-    const onMouseUp = () => {
-      setIsDraggingSplit(false);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
-    };
+      const onMouseUp = () => {
+        setIsDraggingSplit(false);
+        window.removeEventListener('mousemove', onMouseMove);
+        window.removeEventListener('mouseup', onMouseUp);
+      };
 
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
-  }, []);
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    },
+    []
+  );
 
   const resetSidebarWidth = useCallback(() => {
     setSidebarWidth(250);

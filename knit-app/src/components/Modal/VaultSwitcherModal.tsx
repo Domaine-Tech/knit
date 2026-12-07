@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { DuotoneIcon } from '../Icons/DuotoneIcon';
+import { ModalShell } from '../Common/ModalShell';
 import { RecentVaultList } from '../Vault/RecentVaultList';
 import { contextMenu } from '../../stores/contextMenuStore';
 import { vaultStore } from '../../stores/vaultStore';
@@ -115,91 +116,55 @@ export const VaultSwitcherModal: React.FC<VaultSwitcherModalProps> = ({
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.55)',
-        backdropFilter: 'blur(3px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 2000,
-      }}
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-label="Changer de coffre-fort"
-        onClick={(e) => e.stopPropagation()}
-        onContextMenu={showRootContext}
-        style={{
-          width: 480,
-          maxHeight: 'min(72vh, 560px)',
-          backgroundColor: 'var(--knit-surface)',
-          border: '1px solid var(--knit-border)',
-          borderRadius: 'var(--knit-radius-lg)',
-          boxShadow: 'var(--knit-shadow-lg)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
-      >
-        <div
-          style={{
-            padding: '16px 18px 14px',
-            borderBottom: '1px solid var(--knit-border)',
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <div>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                fontWeight: 650,
-                fontSize: 15,
-                color: 'var(--knit-text)',
-              }}
-            >
-              <DuotoneIcon name="vault" size={17} style={{ color: 'var(--knit-primary)' }} />
-              Coffres-forts
-            </div>
-            <p
-              style={{
-                margin: '6px 0 0',
-                fontSize: 12,
-                lineHeight: 1.4,
-                color: 'var(--knit-text-secondary)',
-              }}
-            >
-              Ouvrir, créer ou basculer rapidement entre vos espaces.
-            </p>
-          </div>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Coffres-forts"
+      icon="vault"
+      width={480}
+      maxHeight="min(72vh, 560px)"
+      ariaLabel="Changer de coffre-fort"
+      onContextMenu={showRootContext}
+      footer={
+        current ? (
           <button
             type="button"
             className="knit-btn"
-            onClick={onClose}
-            data-tooltip="Fermer"
-            style={{ flexShrink: 0, width: 28, height: 28, padding: 0 }}
+            disabled={busy}
+            onClick={() => void vaultStore.closeVault().then(onClose)}
+            style={{
+              width: '100%',
+              justifyContent: 'center',
+              gap: 8,
+              height: 32,
+              color: 'var(--knit-text-secondary)',
+            }}
           >
-            <DuotoneIcon name="x" size={14} />
+            <DuotoneIcon name="x" size={13} />
+            Fermer le coffre actuel
           </button>
-        </div>
-
-        <div
-          style={{
-            padding: '14px 18px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-            borderBottom: '1px solid var(--knit-border)',
-          }}
-        >
+        ) : undefined
+      }
+    >
+      <div
+        style={{
+          padding: '12px 18px 0',
+          fontSize: 12,
+          lineHeight: 1.4,
+          color: 'var(--knit-text-secondary)',
+        }}
+      >
+        Ouvrir, créer ou basculer rapidement entre vos espaces.
+      </div>
+      <div
+        style={{
+          padding: '14px 18px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10,
+          borderBottom: '1px solid var(--knit-border)',
+        }}
+      >
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <button
               type="button"
@@ -300,33 +265,6 @@ export const VaultSwitcherModal: React.FC<VaultSwitcherModalProps> = ({
             onOpen={(entry) => void openVault(entry)}
           />
         </div>
-
-        {current && (
-          <div
-            style={{
-              padding: '10px 18px 14px',
-              borderTop: '1px solid var(--knit-border)',
-            }}
-          >
-            <button
-              type="button"
-              className="knit-btn"
-              disabled={busy}
-              onClick={() => void vaultStore.closeVault().then(onClose)}
-              style={{
-                width: '100%',
-                justifyContent: 'center',
-                gap: 8,
-                height: 32,
-                color: 'var(--knit-text-secondary)',
-              }}
-            >
-              <DuotoneIcon name="x" size={13} />
-              Fermer le coffre actuel
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+    </ModalShell>
   );
 };

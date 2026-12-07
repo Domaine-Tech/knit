@@ -3,7 +3,8 @@
 - Conserver le Markdown pur sans format propriétaire.
 - Préserver les frontmatters YAML (`type:`, `statut:`, `priorite:`, `titre:`, etc.).
 - Travailler directement dans les fichiers locaux sur disque.
-- `.knitshare` porte le `nom` du coffre et un `id` stable (`version: 2`). Ne pas fusionner deux coffres d'`id` différents. `.knit/` (cache, corbeille, état CRDT) ne se réplique pas. La clé et le profil de la personne ne sont pas dans ce dossier.
+- `.knitshare` porte le `nom` du coffre et un `id` stable (`version: 2`). Ne pas fusionner deux coffres d'`id` différents. `.knit/` (cache, corbeille, état CRDT, `harness.json`, `AI_MEMORY.md`, `templates/`) ne se réplique pas. La clé et le profil de la personne ne sont pas dans ce dossier.
+- Harnais IA moderne de coffre : point d'entrée `AGENTS.md`, règles modulaires `.agents/rules/` (dont `user-custom.md` jamais écrasé) et skills `.agents/skills/` avec mise à jour versionnée non destructive.
 - Respecter la règle Zéro-Émoji dans l'UI et le code applicatif (icônes vectorielles uniquement).
 
 ## Vues pilotées par le document (Doc-Driven Views)

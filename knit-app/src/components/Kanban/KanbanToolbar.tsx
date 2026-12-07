@@ -255,7 +255,7 @@ export const KanbanToolbar: React.FC<KanbanToolbarProps> = ({
             type="button"
             className="knit-btn"
             onClick={onAddColumn}
-            title="Ajouter une nouvelle colonne personnalisée au tableau"
+            data-tooltip="Ajouter une nouvelle colonne personnalisée au tableau"
             style={{ gap: 5, fontSize: 12 }}
           >
             <DuotoneIcon name="plus" size={12} />
@@ -268,7 +268,8 @@ export const KanbanToolbar: React.FC<KanbanToolbarProps> = ({
             type="button"
             className="knit-btn"
             onClick={onSwitchToEditor}
-            title="Afficher et éditer le fichier Markdown source"
+            data-tooltip="Afficher et éditer le fichier Markdown source"
+            data-shortcut="Ctrl+E"
             style={{ gap: 5, fontSize: 12, color: 'var(--knit-text-secondary)' }}
           >
             <DuotoneIcon name="file-markdown" size={12} />

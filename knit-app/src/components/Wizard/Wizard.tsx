@@ -8,11 +8,13 @@ import { networkStore } from '../../stores/networkStore';
 import { vaultConfigStore } from '../../stores/vaultConfigStore';
 import { vaultNameFromPath, vaultRegistry } from '../../stores/vaultRegistry';
 import {
+  ensureVaultHarness,
   initVault,
   inspectJoinFolder,
   pickVaultFolderPath,
   prepareJoinVault,
 } from '../../stores/vaultIo';
+import { formatHarnessSyncToast } from '../../utils/harnessUi';
 import { toast } from '../../stores/toastStore';
 import {
   type InitVaultOptions,
@@ -234,6 +236,16 @@ export const Wizard: React.FC<WizardProps> = ({ onVaultOpened, pendingInitPath }
           if (rel_path) setSyncStatus(`Réception de ${rel_path}`);
         });
         vaultRegistry.touch(joinFolder, report.vault_name || joinVaultName);
+        try {
+          const harnessReport = await ensureVaultHarness(joinFolder);
+          const summary = formatHarnessSyncToast(harnessReport);
+          if (summary) {
+            if (summary.kind === 'success') toast.success(summary.title, summary.detail);
+            else toast.info(summary.title, summary.detail);
+          }
+        } catch (err) {
+          console.warn('Erreur harnais IA post-join:', err);
+        }
         await vaultStore.reloadTree();
         if (report.divergent.length > 0) {
           toast.info(`${report.divergent.length} fichier(s) local(aux) conservé(s)`);

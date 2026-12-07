@@ -3,9 +3,11 @@ import { useNetworkSession } from '../../hooks/useNetworkSession';
 import { contextMenu } from '../../stores/contextMenuStore';
 import { networkStore } from '../../stores/networkStore';
 import { DuotoneIcon } from '../Icons/DuotoneIcon';
+import { ModalShell } from '../Common/ModalShell';
 import { ProfileModal } from '../Profile/ProfileModal';
 import { NetworkInvitePanel } from './NetworkInvitePanel';
 import { NetworkPeersList } from './NetworkPeersList';
+import { NetworkActivitySection } from './NetworkActivitySection';
 
 interface NetworkModalProps {
   isOpen: boolean;
@@ -29,6 +31,9 @@ export const NetworkModal: React.FC<NetworkModalProps> = ({ isOpen, onClose }) =
     avatarDataUrl,
     currentProfile,
     peerAvatarDataUrls,
+    divergentFiles,
+    activityLog,
+    clearDivergentFile,
     isRefreshingPin,
     handleCopyCode,
     handleCopyPin,
@@ -60,71 +65,28 @@ export const NetworkModal: React.FC<NetworkModalProps> = ({ isOpen, onClose }) =
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.55)',
-        backdropFilter: 'blur(3px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 2000,
-        animation: 'fadeIn 120ms ease',
-      }}
-      onClick={onClose}
-    >
-      <div
-        style={{
-          width: 520,
-          maxHeight: '85vh',
-          backgroundColor: 'var(--knit-surface)',
-          border: '1px solid var(--knit-border)',
-          borderRadius: 'var(--knit-radius-lg)',
-          boxShadow: 'var(--knit-shadow-lg)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
-        onClick={(e) => e.stopPropagation()}
+    <>
+      <ModalShell
+        isOpen={isOpen}
+        onClose={onClose}
+        title="Réseau P2P & Collaborateurs"
+        headerExtra={
+          <div
+            style={{
+              width: 9,
+              height: 9,
+              borderRadius: '50%',
+              backgroundColor: isNetworkActive ? 'var(--knit-success)' : 'var(--knit-text-muted)',
+              boxShadow: isNetworkActive ? '0 0 8px var(--knit-success)' : 'none',
+            }}
+          />
+        }
+        width={520}
+        maxHeight="85vh"
         onContextMenu={showNetworkContext}
+        bodyPadding={20}
       >
-        <div
-          style={{
-            padding: '16px 20px',
-            borderBottom: '1px solid var(--knit-border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: 10,
-                height: 10,
-                borderRadius: '50%',
-                backgroundColor: isNetworkActive ? '#10B981' : 'var(--knit-text-muted)',
-                boxShadow: isNetworkActive ? '0 0 8px #10B981' : 'none',
-              }}
-            />
-            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--knit-text)' }}>
-              Réseau P2P & Collaborateurs
-            </h3>
-          </div>
-          <button
-            onClick={onClose}
-            className="knit-btn"
-            style={{ padding: 4, borderRadius: 'var(--knit-radius-xs)', color: 'var(--knit-text-muted)' }}
-          >
-            <DuotoneIcon name="x" size={16} />
-          </button>
-        </div>
-
-        <div style={{ padding: 20, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {localId && (
             <div
               style={{
@@ -195,11 +157,11 @@ export const NetworkModal: React.FC<NetworkModalProps> = ({ isOpen, onClose }) =
                       style={{
                         fontSize: 10,
                         padding: '1px 6px',
-                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                        color: '#10B981',
+                        backgroundColor: 'var(--knit-success-soft)',
+                        color: 'var(--knit-success)',
                         borderRadius: 'var(--knit-radius-xs)',
                         fontWeight: 600,
-                        border: '1px solid rgba(16, 185, 129, 0.3)',
+                        border: '1px solid var(--knit-success)',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 3,
@@ -261,10 +223,17 @@ export const NetworkModal: React.FC<NetworkModalProps> = ({ isOpen, onClose }) =
           />
 
           <NetworkPeersList peers={peers} peerAvatarDataUrls={peerAvatarDataUrls} />
+
+          <NetworkActivitySection
+            divergentFiles={divergentFiles}
+            activityLog={activityLog}
+            onDismissDivergent={clearDivergentFile}
+            onCloseModal={onClose}
+          />
         </div>
-      </div>
+      </ModalShell>
 
       <ProfileModal isOpen={isProfileOpen} onClose={closeProfile} />
-    </div>
+    </>
   );
 };

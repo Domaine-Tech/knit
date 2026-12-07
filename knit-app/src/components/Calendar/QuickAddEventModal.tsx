@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { DuotoneIcon } from '../Icons/DuotoneIcon';
 import { KnitSelect } from '../Form/KnitSelect';
+import { ModalShell } from '../Common/ModalShell';
 import type { KnitSelectOption } from '../../types';
 
 interface QuickAddEventModalProps {
@@ -68,46 +68,17 @@ export const QuickAddEventModal: React.FC<QuickAddEventModalProps> = ({
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.6)',
-        backdropFilter: 'blur(3px)',
-        zIndex: 9999,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-      onClick={onClose}
+    <ModalShell
+      isOpen
+      onClose={onClose}
+      title="Planifier une tâche ou événement"
+      icon="calendar"
+      width={440}
+      zIndex="var(--knit-z-modal-nested)"
+      nested
+      bodyPadding={20}
     >
-      <div
-        style={{
-          width: 440,
-          maxWidth: '92vw',
-          backgroundColor: 'var(--knit-surface)',
-          border: '1px solid var(--knit-border)',
-          borderRadius: 'var(--knit-radius-md)',
-          padding: 20,
-          boxShadow: 'var(--knit-shadow-lg)',
-          color: 'var(--knit-text)',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-          <DuotoneIcon name="calendar" size={18} />
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Planifier une tâche ou événement</h3>
-          <button
-            type="button"
-            className="knit-btn"
-            onClick={onClose}
-            style={{ marginLeft: 'auto', padding: 4, background: 'transparent', border: 'none' }}
-          >
-            <DuotoneIcon name="close" size={14} />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
             <label className="knit-label" style={{ display: 'block', marginBottom: 4, fontSize: 12 }}>
               Titre de l'événement / tâche :
@@ -199,7 +170,7 @@ export const QuickAddEventModal: React.FC<QuickAddEventModalProps> = ({
               value={targetPath}
               onChange={(e) => setTargetPath(e.target.value)}
               style={{ width: '100%', fontSize: 11, fontFamily: 'var(--knit-font-mono)' }}
-              title="Fichier où la tâche sera insérée"
+              data-tooltip="Fichier où la tâche sera insérée"
             />
           </div>
 
@@ -217,7 +188,6 @@ export const QuickAddEventModal: React.FC<QuickAddEventModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

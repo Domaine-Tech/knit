@@ -83,3 +83,10 @@ export interface DiscoveredLanPeer {
   pin_code?: string;
   last_seen_sec: number;
 }
+
+export interface P2PActivityEntry {
+  id: string;
+  timestamp: number;
+  kind: 'peer' | 'sync' | 'asset' | 'conflict';
+  message: string;
+}

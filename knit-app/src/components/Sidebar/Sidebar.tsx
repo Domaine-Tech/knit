@@ -64,6 +64,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     handleRenameSubmit,
     selectedNode,
     selectTreeNode,
+    selectedPaths,
+    toggleMultiSelectPath,
+    clearSelection,
+    sortOrder,
+    cycleSortOrder,
+    handleBulkDelete,
+    handleMoveNode,
     isAllExpanded,
     treeKey,
     handleToggleExpandAll,
@@ -193,8 +200,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <button
+            type="button"
             onClick={handleToggleExpandAll}
-            title={isAllExpanded ? "Replier tous les dossiers" : "Déplier tous les dossiers"}
+            data-tooltip={isAllExpanded ? "Replier tous les dossiers" : "Déplier tous les dossiers"}
+            aria-label={isAllExpanded ? "Replier tous les dossiers" : "Déplier tous les dossiers"}
             style={{
               padding: 4,
               borderRadius: 'var(--knit-radius-xs)',
@@ -206,6 +215,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <DuotoneIcon name={isAllExpanded ? 'collapse-all' : 'expand-all'} size={14} />
           </button>
           <button
+            type="button"
             onClick={(e) => {
               contextMenu.show(
                 e,
@@ -222,6 +232,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               );
             }}
             data-tooltip="Créer un document (note, kanban, agenda, canvas…)"
+            aria-label="Créer un document"
             style={{
               padding: 4,
               borderRadius: 'var(--knit-radius-xs)',
@@ -233,7 +244,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <DuotoneIcon name="plus" size={14} />
           </button>
           <button
+            type="button"
             onClick={toggleShowHiddenFiles}
+            aria-label={showHiddenFiles ? 'Masquer les fichiers système' : 'Afficher les fichiers masqués'}
             data-tooltip={
               showHiddenFiles
                 ? 'Masquer les fichiers système (kit IA, dotfiles)'
@@ -256,8 +269,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <DuotoneIcon name={showHiddenFiles ? 'eye' : 'eye-off'} size={14} />
           </button>
           <button
+            type="button"
+            onClick={cycleSortOrder}
+            data-tooltip={
+              sortOrder === 'name-asc'
+                ? 'Tri : A → Z (cliquer pour inverser)'
+                : sortOrder === 'name-desc'
+                  ? 'Tri : Z → A (cliquer pour récents)'
+                  : 'Tri : Récents en premier (cliquer pour A → Z)'
+            }
+            aria-label="Changer l'ordre de tri"
+            style={{
+              padding: 4,
+              borderRadius: 'var(--knit-radius-xs)',
+              color: sortOrder !== 'name-asc' ? 'var(--knit-primary)' : 'var(--knit-text-secondary)',
+            }}
+          >
+            <DuotoneIcon name="sort" size={14} />
+          </button>
+          <button
+            type="button"
             onClick={reloadTree}
             data-tooltip="Actualiser l'arborescence"
+            aria-label="Actualiser l'arborescence"
             style={{
               padding: 4,
               borderRadius: 'var(--knit-radius-xs)',
@@ -273,6 +307,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Sélecteur d'onglets Sidebar (Notes, Recherche Globale, Tags) */}
       <div
+        role="tablist"
+        aria-label="Vues latérales"
         style={{
           display: 'flex',
           borderBottom: '1px solid var(--knit-border)',
@@ -283,8 +319,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }}
       >
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'files'}
           onClick={() => setSidebarTab('files')}
-          title="Explorateur de notes"
+          data-tooltip="Explorateur de notes"
           style={{
             flex: 1,
             display: 'flex',
@@ -299,7 +338,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             fontSize: 11,
             fontWeight: activeTab === 'files' ? 600 : 500,
             cursor: 'pointer',
-            transition: 'all var(--knit-duration-fast)',
+            transition: 'color var(--knit-duration-fast), border-color var(--knit-duration-fast)',
           }}
         >
           <DuotoneIcon name="folder" size={13} />
@@ -307,8 +346,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
 
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'search'}
           onClick={() => setSidebarTab('search')}
-          title="Recherche globale dans tout le coffre (Ctrl+Shift+F)"
+          data-tooltip="Recherche globale dans tout le coffre"
+          data-shortcut="Ctrl+Shift+F"
           style={{
             flex: 1,
             display: 'flex',
@@ -323,7 +366,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             fontSize: 11,
             fontWeight: activeTab === 'search' ? 600 : 500,
             cursor: 'pointer',
-            transition: 'all var(--knit-duration-fast)',
+            transition: 'color var(--knit-duration-fast), border-color var(--knit-duration-fast)',
           }}
         >
           <DuotoneIcon name="search" size={13} />
@@ -331,8 +374,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
 
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'tags'}
           onClick={() => setSidebarTab('tags')}
-          title="Explorateur de tags"
+          data-tooltip="Explorateur de tags"
           style={{
             flex: 1,
             display: 'flex',
@@ -347,7 +393,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             fontSize: 11,
             fontWeight: activeTab === 'tags' ? 600 : 500,
             cursor: 'pointer',
-            transition: 'all var(--knit-duration-fast)',
+            transition: 'color var(--knit-duration-fast), border-color var(--knit-duration-fast)',
           }}
         >
           <DuotoneIcon name="tag" size={13} />
@@ -355,8 +401,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
 
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'calendar'}
           onClick={() => setSidebarTab('calendar')}
-          title="Agenda & Échéances"
+          data-tooltip="Agenda & Échéances"
           style={{
             flex: 1,
             display: 'flex',
@@ -371,7 +420,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             fontSize: 11,
             fontWeight: activeTab === 'calendar' ? 600 : 500,
             cursor: 'pointer',
-            transition: 'all var(--knit-duration-fast)',
+            transition: 'color var(--knit-duration-fast), border-color var(--knit-duration-fast)',
           }}
         >
           <DuotoneIcon name="calendar" size={13} />
@@ -379,8 +428,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
 
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'trash'}
           onClick={() => setSidebarTab('trash')}
           data-tooltip="Corbeille du coffre"
+          aria-label="Corbeille du coffre"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -397,8 +450,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
 
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'history'}
           onClick={() => setSidebarTab('history')}
           data-tooltip="Historique de versions"
+          aria-label="Historique de versions"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -443,8 +500,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               />
               {filterText && (
                 <button
+                  type="button"
                   onClick={() => setFilterText('')}
-                  title="Effacer la recherche (Échap)"
+                  data-tooltip="Effacer la recherche"
+                  data-shortcut="Échap"
+                  aria-label="Effacer le filtre"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -511,6 +571,43 @@ export const Sidebar: React.FC<SidebarProps> = ({
               cancelHover={pinnedHoverPreview.cancel}
             />
 
+            {selectedPaths.size > 1 && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  padding: '5px 8px',
+                  marginBottom: 4,
+                  borderRadius: 'var(--knit-radius-sm)',
+                  backgroundColor: 'var(--knit-primary-alpha)',
+                  fontSize: 11,
+                  color: 'var(--knit-text)',
+                }}
+              >
+                <span style={{ fontWeight: 600 }}>{selectedPaths.size} sélectionnés</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    className="knit-btn knit-btn-danger"
+                    style={{ height: 22, padding: '0 8px', fontSize: 11 }}
+                    onClick={() => void handleBulkDelete()}
+                  >
+                    Supprimer
+                  </button>
+                  <button
+                    type="button"
+                    className="knit-btn knit-btn-ghost"
+                    style={{ height: 22, padding: '0 6px', fontSize: 11 }}
+                    onClick={clearSelection}
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </div>
+            )}
+
             {filtered.length === 0 ? (
               <div
                 style={{
@@ -527,14 +624,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 nodes={filtered}
                 activePath={activePath}
                 selectedPath={selectedNode?.path ?? activePath}
+                selectedPaths={selectedPaths}
                 treeKey={treeKey}
                 defaultExpanded={isAllExpanded || Boolean(filterText.trim())}
                 searchQuery={filterText.trim()}
                 onSelectTreeNode={selectTreeNode}
+                onToggleMultiSelect={toggleMultiSelectPath}
                 onSelectFile={onSelectFile}
                 onMiddleClickFile={onMiddleClickFile}
                 onRenameFile={startRename}
                 onDeletePath={handleDelete}
+                onMoveNode={(src, dest) => void handleMoveNode(src, dest)}
               />
             )}
           </div>

@@ -40,3 +40,5 @@ export * from './updaterLogic';
 export * from './systemNotification';
 export * from './treeFlatten';
 export * from './profileUtils';
+export * from './templateUtils';
+export * from './exportUtils';

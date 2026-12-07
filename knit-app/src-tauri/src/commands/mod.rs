@@ -22,6 +22,17 @@ pub fn ipc<T>(result: KnitResult<T>) -> Result<T, String> {
     result.map_err(|e: KnitError| e.to_string())
 }
 
+/// Exécute une opération I/O bloquante sur le pool Tokio dédié pour ne pas bloquer le réseau P2P.
+pub async fn run_blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("Erreur tâche bloquante : {e}"))?
+}
+
 pub struct AppState {
     pub guard: WriteGuard,
     pub watcher: Arc<Mutex<Option<VaultWatcher>>>,

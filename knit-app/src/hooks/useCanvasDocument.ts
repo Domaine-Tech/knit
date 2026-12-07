@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CanvasData } from '../types';
-import { parseCanvasContent, serializeCanvasContent } from '../utils/canvasUtils';
+import { parseCanvasSafe, serializeCanvasContent } from '../utils/canvasUtils';
 
 export interface UseCanvasDocumentParams {
   path: string;
@@ -10,7 +10,7 @@ export interface UseCanvasDocumentParams {
 }
 
 /**
- * Parse / sync / persist du document JSON-Canvas.
+ * Parse / sync / persist du document JSON-Canvas (non destructif si JSON malformé).
  */
 export function useCanvasDocument({
   path,
@@ -18,35 +18,40 @@ export function useCanvasDocument({
   onUpdateContent,
   readOnly = false,
 }: UseCanvasDocumentParams) {
-  const [data, setData] = useState<CanvasData>(() => parseCanvasContent(content));
+  const initialParsed = parseCanvasSafe(content);
+  const [data, setData] = useState<CanvasData>(() => initialParsed.data);
+  const [parseError, setParseError] = useState<string | null>(() => initialParsed.error ?? null);
   const lastContentRef = useRef(content);
 
   useEffect(() => {
     if (content !== lastContentRef.current) {
       lastContentRef.current = content;
+      const parsed = parseCanvasSafe(content);
       queueMicrotask(() => {
-        setData(parseCanvasContent(content));
+        setData(parsed.data);
+        setParseError(parsed.error ?? null);
       });
     }
   }, [content]);
 
   const writeContent = useCallback(
     (next: CanvasData) => {
-      if (readOnly) return;
+      if (readOnly || parseError) return;
       const serialized = serializeCanvasContent(lastContentRef.current, next);
       lastContentRef.current = serialized;
       onUpdateContent(path, serialized);
     },
-    [onUpdateContent, path, readOnly]
+    [onUpdateContent, parseError, path, readOnly]
   );
 
   const persist = useCallback(
     (next: CanvasData) => {
+      if (parseError) return;
       setData(next);
       writeContent(next);
     },
-    [writeContent]
+    [parseError, writeContent]
   );
 
-  return { data, setData, persist, writeContent };
+  return { data, setData, parseOk: parseError === null, parseError, persist, writeContent };
 }

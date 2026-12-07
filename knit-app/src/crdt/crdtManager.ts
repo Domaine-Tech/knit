@@ -254,6 +254,12 @@ export class CRDTManager {
     }
   }
 
+  /** Crée un snapshot manuel pour le document actif. */
+  public async createManualSnapshot(path: string): Promise<void> {
+    const doc = this.getDoc(path, { skipAutoSync: true });
+    await this.createSnapshot(path, doc);
+  }
+
   /**
    * Crée et persiste un snapshot compacté et signé cryptographiquement dans `.knit/snapshots/`
    */
@@ -388,11 +394,20 @@ export class CRDTManager {
     const doc = this.getDoc(path, { skipAutoSync: true });
     const ytext = doc.getText('codemirror');
     if (ytext.length === 0) {
-      void this.hydrateDocument(path, doc, initialContent).then(() => {
+      if (!diskVaultPath()) {
+        if (initialContent.length > 0) {
+          this.seedInitialContent(doc, initialContent);
+        }
         if (isNewDoc && networkStore.isNetworkActive) {
           void networkStore.sendSyncRequest(path, Y.encodeStateVector(doc));
         }
-      });
+      } else {
+        void this.hydrateDocument(path, doc, initialContent).then(() => {
+          if (isNewDoc && networkStore.isNetworkActive) {
+            void networkStore.sendSyncRequest(path, Y.encodeStateVector(doc));
+          }
+        });
+      }
     } else if (isNewDoc && networkStore.isNetworkActive) {
       void networkStore.sendSyncRequest(path, Y.encodeStateVector(doc));
     }

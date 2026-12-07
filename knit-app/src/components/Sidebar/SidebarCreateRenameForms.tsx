@@ -1,5 +1,6 @@
 import React, { type FormEvent } from 'react';
 import type { RenameTarget } from '../../types';
+import { ModalShell } from '../Common/ModalShell';
 
 export interface SidebarCreateFormProps {
   isCreatingFile: boolean;
@@ -47,78 +48,53 @@ export const SidebarRenameModal: React.FC<SidebarRenameModalProps> = ({
   setRenameTarget,
   onSubmit,
 }) => {
-  if (!renameTarget) return null;
-
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.65)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 9999,
-        backdropFilter: 'blur(2px)',
-      }}
-      onClick={() => setRenameTarget(null)}
+    <ModalShell
+      isOpen={Boolean(renameTarget)}
+      onClose={() => setRenameTarget(null)}
+      title="Renommer ou déplacer la note"
+      width={440}
+      bodyPadding="18px 22px"
     >
-      <div
-        style={{
-          backgroundColor: 'var(--knit-surface)',
-          border: '1px solid var(--knit-border)',
-          borderRadius: 'var(--knit-radius-md)',
-          padding: '20px 24px',
-          width: '440px',
-          maxWidth: '90vw',
-          boxShadow: 'var(--knit-shadow-lg)',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 style={{ margin: '0 0 8px', fontSize: '15px', color: 'var(--knit-text)' }}>
-          Renommer ou déplacer la note
-        </h3>
-        <p
-          style={{
-            margin: '0 0 16px',
-            fontSize: '12px',
-            color: 'var(--knit-text-muted)',
-            lineHeight: '1.5',
-          }}
-        >
-          Tous les liens Markdown et WikiLinks pointant vers cette note dans l'ensemble du coffre
-          seront automatiquement recalculés et mis à jour.
-        </p>
-        <form onSubmit={onSubmit}>
-          <div style={{ marginBottom: 16 }}>
-            <label className="knit-label" style={{ marginBottom: 6, display: 'block' }}>
-              Nouveau chemin / nom du fichier :
-            </label>
-            <input
-              className="knit-input"
-              autoFocus
-              type="text"
-              value={renameTarget.newPath}
-              onChange={(e) => setRenameTarget({ ...renameTarget, newPath: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setRenameTarget(null);
-              }}
-              style={{ width: '100%', fontFamily: 'var(--knit-font-mono)', fontSize: '13px' }}
-            />
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" className="knit-btn" onClick={() => setRenameTarget(null)}>
-              Annuler
-            </button>
-            <button type="submit" className="knit-btn knit-btn-primary">
-              Refactoriser & Renommer
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      {renameTarget && (
+        <>
+          <p
+            style={{
+              margin: '0 0 16px',
+              fontSize: '12px',
+              color: 'var(--knit-text-muted)',
+              lineHeight: '1.5',
+            }}
+          >
+            Tous les liens Markdown et WikiLinks pointant vers cette note dans l'ensemble du coffre
+            seront automatiquement recalculés et mis à jour.
+          </p>
+          <form onSubmit={onSubmit}>
+            <div style={{ marginBottom: 16 }}>
+              <label className="knit-label" htmlFor="knit-rename-input" style={{ marginBottom: 6, display: 'block' }}>
+                Nouveau chemin / nom du fichier :
+              </label>
+              <input
+                id="knit-rename-input"
+                className="knit-input"
+                autoFocus
+                type="text"
+                value={renameTarget.newPath}
+                onChange={(e) => setRenameTarget({ ...renameTarget, newPath: e.target.value })}
+                style={{ width: '100%', fontFamily: 'var(--knit-font-mono)', fontSize: '13px' }}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="knit-btn" onClick={() => setRenameTarget(null)}>
+                Annuler
+              </button>
+              <button type="submit" className="knit-btn knit-btn-primary">
+                Refactoriser & Renommer
+              </button>
+            </div>
+          </form>
+        </>
+      )}
+    </ModalShell>
   );
 };

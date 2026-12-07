@@ -7,10 +7,14 @@ import { networkStore } from './networkStore';
 import { frontmatterIndex } from './frontmatterIndex';
 import { isTauriEnvironment } from '../utils/env';
 import { hasFileNode } from '../utils';
+import { formatHarnessSyncToast } from '../utils/harnessUi';
 import { DEMO_FILES, DEMO_CONTENTS, DEMO_ASSET_URLS } from './demoVaultLoader';
 import { isDemoVaultPath, vaultRegistry } from './vaultRegistry';
 import type {
   FileNode,
+  HarnessStatusReport,
+  HarnessSyncMode,
+  HarnessSyncReport,
   InitVaultOptions,
   InitVaultResult,
   JoinFolderReport,
@@ -23,8 +27,68 @@ export { isDemoVaultPath };
 
 /** Coffre démo mémoire (pas un chemin disque réel). */
 export function isVirtualDemoVault(ops: VaultOps): boolean {
-  const path = ops.currentVaultPath;
-  return !path || isDemoVaultPath(path);
+  return isDemoVaultPath(ops.currentVaultPath);
+}
+
+function sortTreeNodes(nodes: FileNode[]): FileNode[] {
+  return [...nodes].sort((a, b) => {
+    if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
+    return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+  });
+}
+
+function insertNodeIntoTree(nodes: FileNode[], relPath: string, isDir: boolean): FileNode[] {
+  const parts = relPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+  if (parts.length === 0) return nodes;
+
+  const insertAt = (list: FileNode[], depth: number, prefix: string): FileNode[] => {
+    const name = parts[depth];
+    const currentPath = prefix ? `${prefix}/${name}` : name;
+    const isLeaf = depth === parts.length - 1;
+    const existingIdx = list.findIndex((n) => n.name === name);
+
+    if (isLeaf) {
+      if (existingIdx !== -1) return list;
+      const ext = !isDir && name.includes('.') ? name.split('.').pop() : undefined;
+      const newNode: FileNode = {
+        id: currentPath,
+        name,
+        path: currentPath,
+        is_dir: isDir,
+        extension: ext,
+        mtime_ms: isDir ? undefined : Date.now(),
+        children: [],
+      };
+      return sortTreeNodes([...list, newNode]);
+    }
+
+    if (existingIdx !== -1) {
+      const existing = list[existingIdx];
+      if (!existing.is_dir) return list;
+      const nextChildren = insertAt(existing.children ?? [], depth + 1, currentPath);
+      const copy = [...list];
+      copy[existingIdx] = { ...existing, children: nextChildren };
+      return copy;
+    }
+
+    const dirNode: FileNode = {
+      id: currentPath,
+      name,
+      path: currentPath,
+      is_dir: true,
+      children: insertAt([], depth + 1, currentPath),
+    };
+    return sortTreeNodes([...list, dirNode]);
+  };
+
+  return insertAt(nodes, 0, '');
+}
+
+function removeNodeFromTree(nodes: FileNode[], relPath: string): FileNode[] {
+  const clean = relPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  return nodes
+    .filter((n) => n.path !== clean)
+    .map((n) => (n.is_dir ? { ...n, children: removeNodeFromTree(n.children ?? [], clean) } : n));
 }
 
 export async function checkVaultInitialized(path: string): Promise<boolean> {
@@ -71,6 +135,35 @@ export async function prepareJoinVault(
   vaultName: string
 ): Promise<InitVaultResult> {
   return invoke<InitVaultResult>('prepare_join_vault', { vaultPath, vaultName });
+}
+
+export async function ensureVaultHarness(vaultPath: string): Promise<HarnessSyncReport> {
+  return invoke<HarnessSyncReport>('ensure_vault_harness', { vaultPath });
+}
+
+export async function inspectVaultHarness(vaultPath: string): Promise<HarnessStatusReport> {
+  return invoke<HarnessStatusReport>('inspect_vault_harness', { vaultPath });
+}
+
+export async function syncVaultHarness(
+  vaultPath: string,
+  mode: HarnessSyncMode
+): Promise<HarnessSyncReport> {
+  return invoke<HarnessSyncReport>('sync_vault_harness', { vaultPath, mode });
+}
+
+export async function resetVaultHarnessFile(
+  vaultPath: string,
+  relPath: string
+): Promise<HarnessSyncReport> {
+  return invoke<HarnessSyncReport>('reset_vault_harness_file', { vaultPath, relPath });
+}
+
+export async function setVaultHarnessAutoUpdate(
+  vaultPath: string,
+  enabled: boolean
+): Promise<HarnessStatusReport> {
+  return invoke<HarnessStatusReport>('set_vault_harness_auto_update', { vaultPath, enabled });
 }
 
 export async function pickAndOpenVault(ops: VaultOps): Promise<boolean> {
@@ -149,9 +242,28 @@ export async function openVault(ops: VaultOps, path: string): Promise<void> {
     }
 
     // Initialisation ou redémarrage du watcher FS natif
-    await setupWatcher(ops, path);
-    await ops.reloadTree();
-    void frontmatterIndex.rebuild(ops);
+    ops.isLoading = true;
+    ops.files = [];
+    ops.notify();
+    try {
+      // Harnais IA : auto-install si absent + mise à jour versionnée (avant watcher)
+      try {
+        const harnessReport = await ensureVaultHarness(path);
+        const summary = formatHarnessSyncToast(harnessReport);
+        if (summary) {
+          if (summary.kind === 'success') toast.success(summary.title, summary.detail);
+          else toast.info(summary.title, summary.detail);
+        }
+      } catch (err) {
+        console.warn('Erreur synchronisation harnais IA:', err);
+      }
+      await setupWatcher(ops, path);
+      await ops.reloadTree();
+      void frontmatterIndex.rebuild(ops);
+    } finally {
+      ops.isLoading = false;
+      ops.notify();
+    }
 
     // Config locale (.knit/config.yaml) — thème / corbeille / air-gap
     try {
@@ -271,9 +383,14 @@ export async function reloadTree(ops: VaultOps): Promise<void> {
     if (!ops.currentVaultPath) return;
 
     if (!isTauriEnvironment() || isVirtualDemoVault(ops)) {
-      ops.files = [...DEMO_FILES];
-      // Resync contenus / assets démo (après HMR éventuel)
-      Object.assign(ops.localContents, DEMO_CONTENTS, DEMO_ASSET_URLS);
+      if (isDemoVaultPath(ops.currentVaultPath) && ops.files.length === 0) {
+        ops.files = cloneDemoFileTree(DEMO_FILES);
+      } else {
+        ops.files = [...ops.files];
+      }
+      if (isDemoVaultPath(ops.currentVaultPath)) {
+        Object.assign(ops.localContents, DEMO_CONTENTS, DEMO_ASSET_URLS);
+      }
       ops.notify();
       void frontmatterIndex.rebuild(ops);
       return;
@@ -297,6 +414,10 @@ export async function reloadTree(ops: VaultOps): Promise<void> {
   }
 
 export async function readFile(ops: VaultOps, relPath: string): Promise<string> {
+    if (!ops.currentVaultPath) {
+      throw new Error('Aucun coffre-fort ouvert');
+    }
+
     if (!isTauriEnvironment() || isVirtualDemoVault(ops)) {
       const tab =
         tabStore.tabs.find((t) => t.path === relPath) ||
@@ -305,7 +426,7 @@ export async function readFile(ops: VaultOps, relPath: string): Promise<string> 
       if (tab?.isDirty && relPath in ops.localContents) {
         return ops.localContents[relPath];
       }
-      if (relPath in DEMO_CONTENTS) {
+      if (isDemoVaultPath(ops.currentVaultPath) && relPath in DEMO_CONTENTS) {
         const fresh = DEMO_CONTENTS[relPath];
         ops.localContents[relPath] = fresh;
         return fresh;
@@ -314,10 +435,6 @@ export async function readFile(ops: VaultOps, relPath: string): Promise<string> 
         return ops.localContents[relPath];
       }
       return `# ${relPath}\nNouveau document`;
-    }
-
-    if (!ops.currentVaultPath) {
-      throw new Error('Aucun coffre-fort ouvert');
     }
 
     const content = await invoke<string>('read_vault_file', {
@@ -360,9 +477,11 @@ export async function writeFile(ops: VaultOps, relPath: string, content: string)
 export async function createFile(ops: VaultOps, relPath: string, initialContent: string = ''): Promise<void> {
     if (!ops.currentVaultPath) return;
 
-    if (!isTauriEnvironment()) {
+    if (!isTauriEnvironment() || isVirtualDemoVault(ops)) {
       ops.localContents[relPath] = initialContent;
-      await ops.reloadTree();
+      ops.files = insertNodeIntoTree(ops.files, relPath, false);
+      ops.notify();
+      void frontmatterIndex.rebuild(ops);
       return;
     }
 
@@ -377,8 +496,9 @@ export async function createFile(ops: VaultOps, relPath: string, initialContent:
 export async function createDir(ops: VaultOps, relPath: string): Promise<void> {
     if (!ops.currentVaultPath) return;
 
-    if (!isTauriEnvironment()) {
-      await ops.reloadTree();
+    if (!isTauriEnvironment() || isVirtualDemoVault(ops)) {
+      ops.files = insertNodeIntoTree(ops.files, relPath, true);
+      ops.notify();
       return;
     }
 
@@ -398,11 +518,13 @@ export async function saveAsset(ops: VaultOps, base64Data: string, filenameHint?
       throw new Error('Aucun coffre-fort ouvert');
     }
 
-    if (!isTauriEnvironment()) {
+    if (!isTauriEnvironment() || isVirtualDemoVault(ops)) {
       const timestamp = Date.now();
       const name = filenameHint || `img-${timestamp}.png`;
       const relPath = `assets/${name}`;
       ops.localContents[relPath] = base64Data;
+      ops.files = insertNodeIntoTree(ops.files, relPath, false);
+      ops.notify();
       return relPath;
     }
 
@@ -418,11 +540,13 @@ export async function renameFile(ops: VaultOps, oldRelPath: string, newRelPath: 
       throw new Error('Aucun coffre-fort ouvert');
     }
 
-    if (!isTauriEnvironment()) {
+    if (!isTauriEnvironment() || isVirtualDemoVault(ops)) {
       const content = ops.localContents[oldRelPath] || '';
       delete ops.localContents[oldRelPath];
       ops.localContents[newRelPath] = content;
-      await ops.reloadTree();
+      ops.files = insertNodeIntoTree(removeNodeFromTree(ops.files, oldRelPath), newRelPath, false);
+      ops.notify();
+      void frontmatterIndex.rebuild(ops);
       return {
         files_scanned: 1,
         files_modified: 0,

@@ -4,7 +4,6 @@ import { crdtManager } from '../../crdt';
 import { contextMenu } from '../../stores/contextMenuStore';
 import { vaultStore } from '../../stores/vaultStore';
 import type { ViewMode, LivePreviewDebugStats, EditorVariant } from '../../types';
-import { networkStore } from '../../stores/networkStore';
 import {
   createLivePreviewDebugExtension,
   livePreviewDebugCompartment,
@@ -67,7 +66,6 @@ export const Editor: React.FC<EditorProps> = ({
   const [isBacklinksPanelOpen, setIsBacklinksPanelOpen] = useState(false);
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const knownTagsRef = useRef(knownTags);
-  const [, setTick] = useState(0);
 
   const [isFullWidth, setIsFullWidth] = useState(() => {
     if (isHoverPreview) return true;
@@ -157,11 +155,16 @@ export const Editor: React.FC<EditorProps> = ({
         editorRef.current?.classList.remove('knit-ctrl-active');
       }
     };
+    const handleBlur = () => {
+      editorRef.current?.classList.remove('knit-ctrl-active');
+    };
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
     };
   }, [isHoverPreview]);
 
@@ -190,13 +193,6 @@ export const Editor: React.FC<EditorProps> = ({
   }, [toggleDebug, isHoverPreview]);
 
   useEffect(() => {
-    if (isHoverPreview) return;
-    return networkStore.subscribe(() => {
-      setTick((t) => t + 1);
-    });
-  }, [isHoverPreview]);
-
-  useEffect(() => {
     onSaveRef.current = onSave;
     onChangeRef.current = onChange;
   }, [onSave, onChange]);
@@ -213,16 +209,36 @@ export const Editor: React.FC<EditorProps> = ({
       void vaultStore.getBacklinks(path).then((bl) => {
         if (!cancelled) setBacklinks(bl);
       });
+    }, 400);
 
-      const currentTitle = fileStem(path);
-      if (currentTitle.length >= 3) {
-        const allFiles = getFlatFiles(vaultStore.files);
-        const unlinked: string[] = [];
-        void Promise.all(
-          allFiles
-            .filter((f) => f !== path)
-            .slice(0, 15)
-            .map(async (f) => {
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [path, indexVersion, isHoverPreview]);
+
+  useEffect(() => {
+    if (isHoverPreview || !isBacklinksPanelOpen) {
+      setUnlinkedMentions([]);
+      return;
+    }
+    const currentTitle = fileStem(path);
+    if (currentTitle.length < 3) {
+      setUnlinkedMentions([]);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      const allFiles = getFlatFiles(vaultStore.files).filter((f) => f !== path);
+      const unlinked: string[] = [];
+      void (async () => {
+        const batchSize = 25;
+        for (let i = 0; i < allFiles.length; i += batchSize) {
+          if (cancelled) return;
+          const batch = allFiles.slice(i, i + batchSize);
+          await Promise.all(
+            batch.map(async (f) => {
               try {
                 const cached = vaultStore.getCachedContent(f);
                 const fc = cached !== undefined ? cached : await vaultStore.readFile(f);
@@ -233,19 +249,17 @@ export const Editor: React.FC<EditorProps> = ({
                 // ignore
               }
             })
-        ).then(() => {
-          if (!cancelled) setUnlinkedMentions(unlinked);
-        });
-      } else {
-        setUnlinkedMentions([]);
-      }
-    }, 400);
+          );
+        }
+        if (!cancelled) setUnlinkedMentions(unlinked);
+      })();
+    }, 250);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [path, indexVersion, isHoverPreview]);
+  }, [path, indexVersion, isHoverPreview, isBacklinksPanelOpen]);
 
   useCodeMirrorEditor({
     editorRef,
@@ -374,6 +388,13 @@ export const Editor: React.FC<EditorProps> = ({
           isFullWidth={isFullWidth}
           onToggleFullWidth={handleToggleFullWidth}
           onNavigateFile={onNavigateFile}
+          onJumpToLine={(lineNumber) => {
+            const view = viewRef.current;
+            if (!view) return;
+            const safeLine = Math.max(1, Math.min(lineNumber, view.state.doc.lines));
+            const lineInfo = view.state.doc.line(safeLine);
+            scrollHeadingIntoView(view, lineInfo.from);
+          }}
         />
       )}
 

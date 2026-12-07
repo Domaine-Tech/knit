@@ -32,20 +32,32 @@ export const ToastContainer: React.FC = () => {
 
   return (
     <div
+      role="status"
+      aria-live="polite"
       style={{
         position: 'fixed',
         bottom: 24,
         right: 24,
-        zIndex: 9999,
+        zIndex: 'var(--knit-z-toast)',
         display: 'flex',
         flexDirection: 'column-reverse',
         gap: 10,
         pointerEvents: 'none',
       }}
     >
-      {toasts.map((item) => (
+      {toasts.map((item) => {
+        const iconColor =
+          item.type === 'success'
+            ? 'var(--knit-success)'
+            : item.type === 'error'
+            ? 'var(--knit-danger)'
+            : item.type === 'warning'
+            ? 'var(--knit-warning)'
+            : 'var(--knit-primary)';
+        return (
         <div
           key={item.id}
+          role={item.type === 'error' ? 'alert' : undefined}
           style={{
             pointerEvents: 'auto',
             width: 'var(--knit-toast-width)',
@@ -57,7 +69,7 @@ export const ToastContainer: React.FC = () => {
             display: 'flex',
             alignItems: 'flex-start',
             gap: 12,
-            transition: 'all var(--knit-transition)',
+            transition: 'transform var(--knit-transition), opacity var(--knit-transition)',
             animation: 'toastFadeIn 150ms ease',
           }}
         >
@@ -67,6 +79,7 @@ export const ToastContainer: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'center',
               paddingTop: 2,
+              color: iconColor,
               animation: item.type === 'sync' ? 'spin 2s linear infinite' : 'none',
             }}
           >
@@ -142,8 +155,10 @@ export const ToastContainer: React.FC = () => {
           </div>
 
           <button
+            type="button"
             onClick={() => toast.dismiss(item.id)}
-            title="Fermer"
+            data-tooltip="Fermer"
+            aria-label="Fermer la notification"
             style={{
               padding: 2,
               borderRadius: 'var(--knit-radius-xs)',
@@ -156,7 +171,8 @@ export const ToastContainer: React.FC = () => {
             <DuotoneIcon name="close" size={14} />
           </button>
         </div>
-      ))}
+        );
+      })}
 
       <style>{`
         @keyframes toastFadeIn {

@@ -59,15 +59,15 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
       ref={popoverRef}
       style={{
         position: 'absolute',
-        top: 48,
-        right: 48,
+        top: 'calc(100% + 6px)',
+        right: 0,
         width: 220,
         backgroundColor: 'var(--knit-surface)',
         border: '1px solid var(--knit-border)',
         borderRadius: 'var(--knit-radius-md)',
         boxShadow: 'var(--knit-shadow-lg)',
         padding: '14px',
-        zIndex: 9999,
+        zIndex: 'var(--knit-z-popover)',
         userSelect: 'none',
         animation: 'popoverFadeIn 120ms ease',
       }}
@@ -110,8 +110,10 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
           return (
             <button
               key={preset.name}
+              type="button"
               onClick={() => onHueChange(preset.hue)}
-              title={`${preset.name} (${preset.hue}°)`}
+              data-tooltip={`${preset.name} (${preset.hue}°)`}
+              aria-label={`${preset.name} (${preset.hue}°)`}
               style={{
                 height: 34,
                 borderRadius: 'var(--knit-radius-sm)',
@@ -179,24 +181,10 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
           type="range"
           min="0"
           max="360"
+          aria-label="Teinte personnalisée"
+          className="knit-hue-slider"
           value={hue}
           onChange={(e) => onHueChange(parseInt(e.target.value, 10))}
-          style={{
-            width: '100%',
-            height: 7,
-            appearance: 'none',
-            background: `linear-gradient(to right, 
-              hsl(0, 60%, 50%), 
-              hsl(60, 60%, 50%), 
-              hsl(120, 60%, 50%), 
-              hsl(180, 60%, 50%), 
-              hsl(240, 60%, 50%), 
-              hsl(300, 60%, 50%), 
-              hsl(360, 60%, 50%))`,
-            borderRadius: 4,
-            cursor: 'pointer',
-            outline: 'none',
-          }}
         />
       </div>
 

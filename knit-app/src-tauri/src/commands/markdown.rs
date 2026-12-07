@@ -1,7 +1,6 @@
-use crate::commands::{ipc, AppState};
+use crate::commands::{ipc, run_blocking, AppState};
 use knit_core::markdown::{
     build_and_cache_vault_index as core_build_vault_index,
-    collect_vault_tags as core_collect_tags, collect_vault_tasks as core_collect_tasks,
     find_backlinks_in_vault, get_cached_vault_index as core_get_cached_vault_index,
     index_markdown_file as core_index_markdown_file,
     invalidate_vault_index_cache as core_invalidate_vault_index,
@@ -9,7 +8,8 @@ use knit_core::markdown::{
     update_calendar_event_date as core_update_calendar_date,
     update_frontmatter_field as core_update_fm,
     update_task_status as core_update_task_status, CalendarIndexData, FileSearchResult,
-    FrontmatterDoc, IndexedMarkdownSlice, SuggestIndexData, TagInfo, TaskCard, VaultIndexData,
+    FrontmatterDoc, IndexedMarkdownSlice, TagInfo, TaskCard, VaultIndexData,
+    collect_vault_tasks as core_collect_tasks,
 };
 use std::path::Path;
 
@@ -32,20 +32,17 @@ pub async fn get_file_backlinks(
     vault_path: String,
     rel_path: String,
 ) -> Result<Vec<String>, String> {
-    let path = Path::new(&vault_path);
-    ipc(find_backlinks_in_vault(path, &rel_path))
+    run_blocking(move || ipc(find_backlinks_in_vault(Path::new(&vault_path), &rel_path))).await
 }
 
 #[tauri::command]
 pub async fn search_vault(vault_path: String, query: String) -> Result<Vec<FileSearchResult>, String> {
-    let p = Path::new(&vault_path);
-    ipc(core_search_vault(p, &query))
+    run_blocking(move || ipc(core_search_vault(Path::new(&vault_path), &query))).await
 }
 
 #[tauri::command]
 pub async fn get_vault_tasks(vault_path: String) -> Result<Vec<TaskCard>, String> {
-    let p = Path::new(&vault_path);
-    ipc(core_collect_tasks(p))
+    run_blocking(move || ipc(core_collect_tasks(Path::new(&vault_path)))).await
 }
 
 #[tauri::command]
@@ -55,20 +52,39 @@ pub async fn update_task_status(
     rel_path: String,
     new_status: String,
 ) -> Result<(), String> {
-    let p = Path::new(&vault_path);
-    ipc(core_update_task_status(p, &rel_path, &new_status, &state.guard))
+    let guard = state.guard.clone();
+    run_blocking(move || {
+        ipc(core_update_task_status(
+            Path::new(&vault_path),
+            &rel_path,
+            &new_status,
+            &guard,
+        ))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn get_vault_tags(vault_path: String) -> Result<Vec<TagInfo>, String> {
-    let p = Path::new(&vault_path);
-    ipc(core_collect_tags(p))
+    run_blocking(move || {
+        let idx = ipc(core_get_cached_vault_index(Path::new(&vault_path)))?;
+        Ok(idx
+            .suggest
+            .tags
+            .into_iter()
+            .map(|t| TagInfo {
+                tag: t.tag,
+                count: t.count,
+                files: t.files,
+            })
+            .collect())
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn get_vault_index(vault_path: String) -> Result<VaultIndexData, String> {
-    let p = Path::new(&vault_path);
-    ipc(core_build_vault_index(p))
+    run_blocking(move || ipc(core_build_vault_index(Path::new(&vault_path)))).await
 }
 
 #[tauri::command]
@@ -86,16 +102,9 @@ pub async fn index_markdown_content(
 }
 
 #[tauri::command]
-pub async fn get_suggest_index(vault_path: String) -> Result<SuggestIndexData, String> {
-    let p = Path::new(&vault_path);
-    // Vue cache sur le scan unifié (B-057) — pas de second parcours disque.
-    ipc(core_get_cached_vault_index(p).map(|idx| idx.suggest))
-}
-
-#[tauri::command]
 pub async fn get_calendar_index(vault_path: String) -> Result<CalendarIndexData, String> {
-    let p = Path::new(&vault_path);
-    ipc(core_get_cached_vault_index(p).map(|idx| idx.calendar))
+    run_blocking(move || ipc(core_get_cached_vault_index(Path::new(&vault_path)).map(|idx| idx.calendar)))
+        .await
 }
 
 #[tauri::command]
@@ -108,16 +117,19 @@ pub async fn update_calendar_event_date(
     new_start: Option<String>,
     new_end: Option<String>,
 ) -> Result<(), String> {
-    let p = Path::new(&vault_path);
-    ipc(core_update_calendar_date(
-        p,
-        &rel_path,
-        &source_span,
-        &new_date,
-        new_start.as_deref(),
-        new_end.as_deref(),
-        &state.guard,
-    ))
+    let guard = state.guard.clone();
+    run_blocking(move || {
+        ipc(core_update_calendar_date(
+            Path::new(&vault_path),
+            &rel_path,
+            &source_span,
+            &new_date,
+            new_start.as_deref(),
+            new_end.as_deref(),
+            &guard,
+        ))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -136,29 +148,27 @@ pub async fn open_external_path(path_or_url: String) -> Result<(), String> {
     };
 
     #[cfg(target_os = "windows")]
-    let p = Path::new(clean);
-
-    #[cfg(target_os = "windows")]
     {
-        use std::process::Command;
         use std::os::windows::process::CommandExt;
+        use std::process::Command;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
 
         if clean.starts_with("http://") || clean.starts_with("https://") || clean.starts_with("mailto:") {
-            Command::new("cmd")
-                .args(["/c", "start", "", clean])
+            if clean
+                .chars()
+                .any(|c| matches!(c, '&' | '|' | '^' | '%' | ';' | '"' | '\r' | '\n' | '<' | '>'))
+            {
+                return Err("URL externe refusée : caractères non autorisés".to_string());
+            }
+            Command::new("rundll32")
+                .args(["url.dll,FileProtocolHandler", clean])
                 .creation_flags(CREATE_NO_WINDOW)
-                .spawn()
-                .map_err(|e| e.to_string())?;
-        } else if p.is_dir() {
-            Command::new("explorer")
-                .arg(p)
                 .spawn()
                 .map_err(|e| e.to_string())?;
         } else {
-            Command::new("cmd")
-                .args(["/c", "start", "", clean])
-                .creation_flags(CREATE_NO_WINDOW)
+            let p = Path::new(clean);
+            Command::new("explorer")
+                .arg(p)
                 .spawn()
                 .map_err(|e| e.to_string())?;
         }

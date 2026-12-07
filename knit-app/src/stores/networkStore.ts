@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { toast } from './toastStore';
 import { isDemoVaultPath } from './vaultRegistry';
+import { vaultConfigStore } from './vaultConfigStore';
 import {
   isTauriEnvironment,
   uint8ArrayToBase64,
@@ -24,6 +25,7 @@ import {
   type PeerProfileSummary,
   type ConnectedPeerInfo,
   type DiscoveredLanPeer,
+  type P2PActivityEntry,
 } from '../types';
 
 type NetworkListener = () => void;
@@ -39,6 +41,8 @@ class NetworkStore {
   public connectedPeers: ConnectedPeerInfo[] = [];
   public discoveredLanPeers: DiscoveredLanPeer[] = [];
   public activeFileByPeer: Map<string, string> = new Map();
+  public divergentFiles: string[] = [];
+  public activityLog: P2PActivityEntry[] = [];
   /** Id du coffre ouvert (`null` tant que le join n'a pas copié `.knitshare`). */
   public vaultId: string | null = null;
   /** Vrai pour une coquille de join qui attend la copie explicite. */
@@ -67,12 +71,33 @@ class NetworkStore {
     this.listeners.forEach((l) => l());
   }
 
-  /** Met à jour le tooltip tray (offline / lan / connected). */
+  private pushActivity(kind: P2PActivityEntry['kind'], message: string): void {
+    const entry: P2PActivityEntry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: Date.now(),
+      kind,
+      message,
+    };
+    this.activityLog = [entry, ...this.activityLog].slice(0, 30);
+  }
+
+  public clearDivergentFile(relPath: string): void {
+    this.divergentFiles = this.divergentFiles.filter((p) => p !== relPath);
+    this.notify();
+  }
+
+  /** Met à jour le tooltip tray (offline / ready / lan / connected). */
   private syncTrayStatus(): void {
     if (!isTauriEnvironment()) return;
-    let status: 'offline' | 'lan' | 'connected' = 'offline';
+    let status: 'offline' | 'ready' | 'lan' | 'connected' = 'offline';
     if (this.isNetworkActive) {
-      status = this.connectedPeers.length > 0 ? 'connected' : 'lan';
+      if (this.connectedPeers.length > 0) {
+        status = 'connected';
+      } else if (vaultConfigStore.config.lan_only) {
+        status = 'lan';
+      } else {
+        status = 'ready';
+      }
     }
     void invoke('set_tray_network_status', { status }).catch(() => {
       /* tray optionnel */
@@ -202,6 +227,7 @@ class NetworkStore {
         if (peer.avatar?.type === 'custom' && peer.avatar.blake3_hash) {
           this.loadPeerAvatar(vaultPath, peer.peer_id, peer.avatar.blake3_hash);
         }
+        this.pushActivity('peer', `Pair connecté : ${peer.display_name} (${peer.initials})`);
         this.notify();
         this.syncTrayStatus();
         this.onPeerConnectedListeners.forEach((l) => l(peer));
@@ -240,12 +266,13 @@ class NetworkStore {
         this.connectedPeers = this.connectedPeers.filter((p) => p.peer_id !== peer_id);
         this.activeFileByPeer.delete(peer_id);
         this.peerAvatarDataUrls.delete(peer_id);
+        if (disconnected) {
+          this.pushActivity('peer', `Pair déconnecté : ${disconnected.display_name}`);
+          toast.info(`Pair déconnecté : ${disconnected.display_name}`);
+        }
         this.notify();
         this.syncTrayStatus();
         this.onPeerDisconnectedListeners.forEach((l) => l(peer_id));
-        if (disconnected) {
-          toast.info(`Pair déconnecté : ${disconnected.display_name}`);
-        }
       });
       this.unlistenFns.push(unlistenDisconnected);
 
@@ -285,6 +312,8 @@ class NetworkStore {
               this.loadPeerAvatar(vaultPath, peer.peer_id, hash);
             }
           } else {
+            this.pushActivity('asset', `Média reçu : ${rel_path}`);
+            this.notify();
             toast.success(`Média reçu via Iroh Blobs : ${rel_path}`);
           }
         }
@@ -390,6 +419,8 @@ class NetworkStore {
     this.connectedPeers = [];
     this.discoveredLanPeers = [];
     this.activeFileByPeer.clear();
+    this.divergentFiles = [];
+    this.activityLog = [];
     this.invitationCode = null;
     this.pinCode = null;
     this.notify();
@@ -482,6 +513,14 @@ class NetworkStore {
       if (report.vault_id) {
         this.vaultId = report.vault_id;
         this.joining = false;
+      }
+      if (report.copied > 0) {
+        this.pushActivity('sync', `${report.copied} fichier(s) synchronisé(s)`);
+      }
+      if (report.divergent.length > 0) {
+        const merged = new Set([...this.divergentFiles, ...report.divergent]);
+        this.divergentFiles = Array.from(merged);
+        this.pushActivity('conflict', `${report.divergent.length} fichier(s) divergent(s) détecté(s)`);
       }
       this.notify();
       return report;

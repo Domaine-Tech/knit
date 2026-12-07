@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
-import type { AppViewMode, CommandItem, ThemeMode, FileNode, SidebarTab, Tab } from '../types';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import type { CommandItem, ThemeMode, FileNode, SidebarTab, Tab } from '../types';
 import { docTypeToAppViewMode } from '../types';
 import {
   getStoredTheme,
@@ -11,6 +11,9 @@ import { vaultStore } from '../stores/vaultStore';
 import { tabStore } from '../stores/tabStore';
 import { toast } from '../stores/toastStore';
 import { debugStore } from '../stores/debugStore';
+import { dialog } from '../stores/dialogStore';
+import { editorPrefsStore } from '../stores/editorPrefsStore';
+import { loadWorkspaceSession, saveWorkspaceSession } from '../stores/workspaceSession';
 import { useResizablePanels } from './useResizablePanels';
 import { useKnitShortcuts } from './useKnitShortcuts';
 import {
@@ -22,6 +25,7 @@ import {
   setSimpleLinkClick,
   buildDailyJournalTemplate,
   journalPathForDate,
+  getFlatFiles,
 } from '../utils';
 
 /**
@@ -32,12 +36,15 @@ export function useAppShell() {
   const [theme, setTheme] = useState<ThemeMode>(getStoredTheme);
   const [hue, setHue] = useState<number>(getStoredHue);
   const [files, setFiles] = useState<FileNode[]>(vaultStore.files);
+  const [currentVaultPath, setCurrentVaultPath] = useState<string | null>(vaultStore.currentVaultPath);
+  const [isVaultLoading, setIsVaultLoading] = useState<boolean>(vaultStore.isLoading);
   const [tabs, setTabs] = useState<Tab[]>(tabStore.tabs);
   const [group2Tabs, setGroup2Tabs] = useState<Tab[]>(tabStore.group2Tabs);
   const [activeTabId, setActiveTabId] = useState<string | null>(tabStore.activeTabId);
   const [activeGroup2TabId, setActiveGroup2TabId] = useState<string | null>(tabStore.activeGroup2TabId);
   const [focusedGroupId, setFocusedGroupId] = useState<1 | 2>(tabStore.activeGroupId);
   const [isSplit, setIsSplit] = useState<boolean>(tabStore.isSplit);
+  const [splitDirection, setSplitDirection] = useState<'vertical' | 'horizontal'>(tabStore.splitDirection);
   const [splitTabId, setSplitTabId] = useState<string | null>(tabStore.splitTabId);
 
   const {
@@ -74,6 +81,8 @@ export function useAppShell() {
   useEffect(() => {
     const unsubVault = vaultStore.subscribe(() => {
       setFiles([...vaultStore.files]);
+      setCurrentVaultPath(vaultStore.currentVaultPath);
+      setIsVaultLoading(vaultStore.isLoading);
     });
     const unsubTabs = tabStore.subscribe(() => {
       setTabs([...tabStore.tabs]);
@@ -82,6 +91,7 @@ export function useAppShell() {
       setActiveGroup2TabId(tabStore.activeGroup2TabId);
       setFocusedGroupId(tabStore.activeGroupId);
       setIsSplit(tabStore.isSplit);
+      setSplitDirection(tabStore.splitDirection);
       setSplitTabId(tabStore.splitTabId);
     });
 
@@ -91,15 +101,105 @@ export function useAppShell() {
     };
   }, []);
 
+  const lastRestoredVaultRef = useRef<string | null>(null);
+  const isRestoringSessionRef = useRef(false);
+
   useEffect(() => {
-    if (tabStore.tabs.length === 0) {
-      vaultStore.readFile('accueil.md').then((content) => {
-        tabStore.openTab('accueil.md', false, content);
-      }).catch(() => {
-        // Ignorer si pas dispo
-      });
+    if (!currentVaultPath) {
+      lastRestoredVaultRef.current = null;
+      return;
     }
-  }, []);
+    if (isVaultLoading) return;
+    if (lastRestoredVaultRef.current === currentVaultPath) return;
+    lastRestoredVaultRef.current = currentVaultPath;
+
+    if (tabStore.tabs.length > 0) return;
+
+    const openDefaultLandingNote = async () => {
+      const flatFiles = getFlatFiles(vaultStore.files);
+      const candidates = ['accueil.md', 'wiki/accueil.md'];
+      for (const rel of candidates) {
+        if (flatFiles.includes(rel)) {
+          try {
+            const content = await vaultStore.readFile(rel);
+            tabStore.openTab(rel, false, content);
+            return;
+          } catch {
+            // essayer candidat suivant
+          }
+        }
+      }
+      const firstMd = flatFiles.find((p) => p.toLowerCase().endsWith('.md'));
+      if (firstMd) {
+        try {
+          const content = await vaultStore.readFile(firstMd);
+          tabStore.openTab(firstMd, false, content);
+        } catch {
+          // Ignorer si illisible
+        }
+      }
+    };
+
+    const session = loadWorkspaceSession(currentVaultPath);
+    if (session && session.openPaths.length > 0) {
+      isRestoringSessionRef.current = true;
+      void (async () => {
+        try {
+          for (const p of session.openPaths) {
+            try {
+              const isImg = isMediaFilePath(p);
+              const content = isImg ? '' : await vaultStore.readFile(p);
+              tabStore.openTab(p, false, content, p === session.activePath, isImg ? 'image' : undefined, 1);
+              if (session.pinnedPaths.includes(p)) {
+                const t = tabStore.tabs.find((x) => x.path === p);
+                if (t && !t.isPinned) tabStore.pinTab(t.id, 1);
+              }
+            } catch {
+              // Fichier supprimé depuis la dernière session
+            }
+          }
+          if (session.isSplit && session.group2Paths.length > 0) {
+            tabStore.splitDirection = session.splitDirection;
+            tabStore.isSplit = true;
+            for (const p of session.group2Paths) {
+              try {
+                const isImg = isMediaFilePath(p);
+                const content = isImg ? '' : await vaultStore.readFile(p);
+                tabStore.openTab(p, false, content, p === session.activeGroup2Path, isImg ? 'image' : undefined, 2);
+              } catch {
+                // Ignorer
+              }
+            }
+          }
+          if (tabStore.tabs.length === 0) {
+            await openDefaultLandingNote();
+          }
+        } finally {
+          isRestoringSessionRef.current = false;
+        }
+      })();
+    } else {
+      void openDefaultLandingNote();
+    }
+  }, [currentVaultPath, isVaultLoading, files]);
+
+  useEffect(() => {
+    if (isRestoringSessionRef.current || !currentVaultPath) return;
+    const vaultKey = currentVaultPath;
+    const timer = window.setTimeout(() => {
+      saveWorkspaceSession(vaultKey, {
+        openPaths: tabStore.tabs.map((t) => t.path),
+        group2Paths: tabStore.group2Tabs.map((t) => t.path),
+        activePath: tabStore.activeTabId,
+        activeGroup2Path: tabStore.activeGroup2TabId,
+        pinnedPaths: tabStore.tabs.filter((t) => t.isPinned).map((t) => t.path),
+        isSplit: tabStore.isSplit,
+        splitDirection: tabStore.splitDirection,
+        splitRatio,
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [currentVaultPath, tabs, group2Tabs, activeTabId, activeGroup2TabId, isSplit, splitRatio]);
 
   useEffect(() => {
     const active = (tabStore.activeGroupId === 2 && tabStore.isSplit) ? tabStore.splitTab : tabStore.activeTab;
@@ -170,7 +270,13 @@ export function useAppShell() {
   }, []);
 
   const handleNewKanban = useCallback(async () => {
-    const name = window.prompt('Nom du nouveau tableau Kanban :', 'kanban.md');
+    const name = await dialog.prompt({
+      title: 'Nouveau tableau Kanban',
+      message: 'Nom du fichier Markdown pour ce tableau :',
+      defaultValue: 'kanban.md',
+      placeholder: 'kanban.md',
+      confirmLabel: 'Créer',
+    });
     if (name && name.trim()) {
       const clean = name.trim().endsWith('.md') ? name.trim() : `${name.trim()}.md`;
       try {
@@ -186,7 +292,7 @@ export function useAppShell() {
 
   const handleOpenDailyNote = useCallback(async () => {
     const dateStr = formatIsoDate(new Date());
-    const relativePath = journalPathForDate(dateStr);
+    const relativePath = journalPathForDate(dateStr, editorPrefsStore.prefs.dailyNoteFolder);
 
     try {
       const existing = await vaultStore.readFile(relativePath).catch(() => null);
@@ -244,6 +350,11 @@ export function useAppShell() {
     closeResidualAgendaTabs();
   }, [closeResidualAgendaTabs]);
 
+  const handleOpenGlobalSearch = useCallback(() => {
+    setSidebarTab('search');
+    window.dispatchEvent(new CustomEvent('knit-focus-global-search'));
+  }, []);
+
   useKnitShortcuts({
     setIsQuickSwitcherOpen,
     setIsCommandPaletteOpen,
@@ -253,6 +364,7 @@ export function useAppShell() {
     handleSaveActiveNote,
     handleNewNote,
     handleOpenGlobalAgenda,
+    handleOpenGlobalSearch,
   });
 
   useEffect(() => {
@@ -283,49 +395,6 @@ export function useAppShell() {
 
   const focusedTab = (focusedGroupId === 2 && isSplit) ? splitTab : activeTab;
 
-  const currentView: AppViewMode = useMemo(() => {
-    const doc = focusedTab || activeTab;
-    if (!doc) return 'editor';
-    if (doc.docType === 'image') return 'image';
-    if (doc.viewMode === 'source') return 'editor';
-    return doc.docType === 'note' ? 'editor' : doc.docType;
-  }, [focusedTab, activeTab]);
-
-  const handleHeaderViewChange = useCallback(async (view: AppViewMode) => {
-    const doc = (tabStore.activeGroupId === 2 && tabStore.isSplit) ? tabStore.splitTab : tabStore.activeTab;
-    if (!doc) return;
-    if (doc.docType === 'image' || view === 'image') return;
-    const group = (tabStore.activeGroupId === 2 && tabStore.isSplit) ? 2 : 1;
-    if (view === 'editor') {
-      if (doc.viewMode === 'source') {
-        tabStore.toggleViewMode(doc.id, group);
-      } else if (doc.docType !== 'note') {
-        await vaultStore.convertDocumentType(doc.path, 'note');
-      }
-    } else if (view === 'kanban') {
-      if (doc.docType !== 'kanban') {
-        await vaultStore.convertDocumentType(doc.path, 'kanban');
-      }
-      if (doc.viewMode === 'source') {
-        tabStore.toggleViewMode(doc.id, group);
-      }
-    } else if (view === 'table') {
-      if (doc.docType !== 'table') {
-        await vaultStore.convertDocumentType(doc.path, 'table');
-      }
-      if (doc.viewMode === 'source') {
-        tabStore.toggleViewMode(doc.id, group);
-      }
-    } else if (view === 'calendar') {
-      if (doc.docType !== 'calendar') {
-        await vaultStore.convertDocumentType(doc.path, 'calendar');
-      }
-      if (doc.viewMode === 'source') {
-        tabStore.toggleViewMode(doc.id, group);
-      }
-    }
-  }, []);
-
   useEffect(() => {
     const current = focusedTab || activeTab;
     if (current) {
@@ -339,7 +408,8 @@ export function useAppShell() {
     () =>
       buildCommandList({
         splitTabId,
-        activeTab,
+        activeTab: focusedTab || activeTab,
+        focusedGroupId,
         isZenMode,
         theme,
         setIsZenMode,
@@ -352,10 +422,13 @@ export function useAppShell() {
         handleOpenDailyNote,
         handlePackageContext,
         handleOpenGlobalAgenda: openGlobalAgenda,
+        handleOpenGlobalSearch,
       }),
     [
       splitTabId,
+      focusedTab,
       activeTab,
+      focusedGroupId,
       isZenMode,
       theme,
       handleNewNote,
@@ -364,6 +437,7 @@ export function useAppShell() {
       handleOpenDailyNote,
       handlePackageContext,
       openGlobalAgenda,
+      handleOpenGlobalSearch,
     ]
   );
 
@@ -393,6 +467,7 @@ export function useAppShell() {
     activeGroup2TabId,
     focusedGroupId,
     isSplit,
+    splitDirection,
     sidebarWidth,
     isDraggingSidebar,
     handleSidebarResizeStart,
@@ -422,8 +497,6 @@ export function useAppShell() {
     activeTab,
     splitTab,
     focusedTab,
-    currentView,
-    handleHeaderViewChange,
     handleOpenGlobalAgenda,
     openGlobalAgenda,
     closeGlobalAgenda,

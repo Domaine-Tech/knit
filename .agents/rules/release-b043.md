@@ -20,5 +20,5 @@ Aligner en parallèle `docs/versions/vX.Y.Z/CHANGELOG.md`, `SPRINT.md`, `docs/ve
 - Incrémenter le **PATCH** SemVer sur les 6 sources + changelog (sauf si le tag `vX.Y.Z` courant n'existe pas encore ou refus explicite) afin que le job CI `tag-if-needed` déclenche le workflow `Release`.
 
 ## 3. Synchronisation Continue B-043 & Backlog
-- Toute nouvelle syntaxe Markdown, vue `type:`, bloc `knit-*`, propriété YAML ou média `assets/` DOIT être ajoutée dans `demo_vault/`, `docs/MARKDOWN_SPEC.md` et les templates coffre utilisateur (`knit-core/src/vault/init_templates.rs`).
+- Toute nouvelle syntaxe Markdown, vue `type:`, bloc `knit-*`, propriété YAML ou média `assets/` DOIT être ajoutée dans `demo_vault/`, `docs/MARKDOWN_SPEC.md` et les templates coffre utilisateur (`knit-core/src/vault/harness/` et `init_templates.rs`).
 - Toute nouvelle tâche/bug identifié est tracé dans `docs/versions/BACKLOG.md` ; ne jamais supprimer de doc existante sans ordre explicite.

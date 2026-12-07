@@ -22,3 +22,4 @@ export * from './canvas';
 export * from './graph';
 export * from './gallery';
 export * from './updater';
+export * from './harness';

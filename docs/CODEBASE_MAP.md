@@ -9,7 +9,8 @@
 | Module / Dossier | Responsabilité (1 ligne) | Points d'Entrée Clés |
 | :--- | :--- | :--- |
 | `knit-core/src` | Bibliothèque Rust cœur : erreurs typées et réexports publics. | `lib.rs, error.rs` |
-| `knit-core/src/vault` | Cycle de vie coffre, identité Ed25519, snapshots CRDT, assets, init kit IA. | `mod.rs, init.rs, init_templates.rs, walk.rs, config.rs, identity.rs, snapshot.rs` |
+| `knit-core/src/vault` | Cycle de vie coffre, identité Ed25519, snapshots CRDT, assets, harnais IA v2. | `mod.rs, init.rs, init_templates.rs, walk.rs, config.rs, identity.rs, snapshot.rs` |
+| `knit-core/src/vault/harness` | Harnais IA coffre versionné : blocs gérés, sync non destructive, migration v1->v2. | `mod.rs, sync.rs, inspect.rs, managed.rs, templates.rs, templates_specs.rs` |
 | `knit-core/src/vault/tree` | Opérations FS sécurisées, anti path-traversal, renommage et corbeille. | `mod.rs, fs_ops.rs, path.rs, rename.rs, trash.rs` |
 | `knit-core/src/watcher` | Surveillance FS notify avec triple garde anti-boucle WriteGuard (XXH3 + 100ms). | `mod.rs, guard.rs, service.rs` |
 | `knit-core/src/markdown` | Indexation coffre, parsing YAML frontmatter, tâches B-054, liens, tags, recherche. | `mod.rs, vault_index.rs, frontmatter.rs, tasks.rs, calendar.rs, search.rs` |
@@ -43,7 +44,7 @@
 | `scripts` | Outils DevSecOps, dev watch local, wrappers silencieux *:ai, audit tokens et validation harnais. | `dev.mjs, ai-check.mjs, check-version.js, check-harness.mjs, generate-map.mjs` |
 | `docs/versions` | Backlog global, méthodologie SemVer, sprints, changelogs et ADR détaillés. | `BACKLOG.md, VERSIONING.md, adr/, vX.Y.Z/` |
 | `.agents` | Harnais natif Google Antigravity (rules, sous-agents isolés, skills FinOps, STATE). | `rules/*.md, agents/*.md, skills/*/SKILL.md` |
-| `knit-app/src/components/{...}` | Composants UI transverses complémentaires. | `Common, ContextMenu, Modal, Network, Profile, Toast, Tooltip, Updater, Vault, Wizard` |
+| `knit-app/src/components/{...}` | Composants UI transverses complémentaires. | `Common, ContextMenu, Modal, Network, Profile, StatusBar, Toast, Tooltip, Updater, Vault, Wizard` |
 
 ## 2. Sources de Vérité Rapides
 - **Versions (6 sources)** : `Cargo.toml`, `knit-core/Cargo.toml`, `knit-app/src-tauri/{Cargo.toml,tauri.conf.json}`, `{.,knit-app}/package.json`, `knit-app/src/utils/version.ts`.

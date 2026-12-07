@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { EditorState, type Extension } from '@codemirror/state';
+import { useEffect, useRef } from 'react';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import {
   EditorView,
   keymap,
@@ -22,6 +22,8 @@ import { vaultStore } from '../stores/vaultStore';
 import { toast } from '../stores/toastStore';
 import { tabStore } from '../stores/tabStore';
 import { debugStore } from '../stores/debugStore';
+import { editorPrefsStore } from '../stores/editorPrefsStore';
+import { editorStatusStore } from '../stores/editorStatusStore';
 import { createKnitAutocompletion } from '../components/Editor/autocomplete';
 import { createMermaidInlinePlugin } from '../components/Editor/mermaidExtension';
 import { createLivePreviewPlugin } from '../components/Editor/livePreviewExtension';
@@ -98,11 +100,57 @@ export function useCodeMirrorEditor({
   isPreviewPinnedRef,
 }: UseCodeMirrorEditorParams): void {
   const isHoverPreview = editorVariant === 'preview';
+  const widthCompartmentRef = useRef(new Compartment());
+  const readOnlyCompartmentRef = useRef(new Compartment());
+  const lineNumbersCompartmentRef = useRef(new Compartment());
+  const spellcheckCompartmentRef = useRef(new Compartment());
+  const isFullWidthRef = useRef(isFullWidth);
+  const readOnlyRef = useRef(readOnly);
+
+  useEffect(() => {
+    if (isHoverPreview) return;
+    return editorPrefsStore.subscribe(() => {
+      const view = viewRef.current;
+      if (!view) return;
+      const p = editorPrefsStore.prefs;
+      view.dispatch({
+        effects: [
+          lineNumbersCompartmentRef.current.reconfigure(p.showLineNumbers ? lineNumbers() : []),
+          spellcheckCompartmentRef.current.reconfigure(
+            EditorView.contentAttributes.of({ spellcheck: p.spellcheck ? 'true' : 'false' })
+          ),
+        ],
+      });
+    });
+  }, [isHoverPreview, viewRef]);
+
+  useEffect(() => {
+    isFullWidthRef.current = isFullWidth;
+    if (isHoverPreview || !viewRef.current) return;
+    viewRef.current.dispatch({
+      effects: widthCompartmentRef.current.reconfigure(createKnitEditorTheme(isFullWidth)),
+    });
+  }, [isFullWidth, isHoverPreview, viewRef]);
+
+  useEffect(() => {
+    readOnlyRef.current = readOnly;
+    if (isHoverPreview || !viewRef.current) return;
+    viewRef.current.dispatch({
+      effects: readOnlyCompartmentRef.current.reconfigure(
+        readOnly
+          ? [
+              EditorState.readOnly.of(true),
+              EditorView.editable.of(false),
+              livePreviewVisualLockFacet.of(true),
+            ]
+          : []
+      ),
+    });
+  }, [readOnly, isHoverPreview, viewRef]);
 
   useEffect(() => {
     if (!editorRef.current) return;
 
-    const knitEditorTheme = createKnitEditorTheme(isFullWidth || isHoverPreview);
     const extensions: Extension[] = [];
 
     const modClickHandlers = createModClickLinkHandlers(handleNavigateLinkRef);
@@ -120,7 +168,7 @@ export function useCodeMirrorEditor({
         syntaxHighlighting(knitHighlightStyle, { fallback: true }),
         markdown(),
         knitPhrases,
-        knitEditorTheme,
+        createKnitEditorTheme(true),
         createMermaidInlinePlugin(),
         createLivePreviewPlugin(),
         EditorView.domEventHandlers(modClickHandlers)
@@ -144,7 +192,12 @@ export function useCodeMirrorEditor({
       });
 
       extensions.push(
-        lineNumbers(),
+        lineNumbersCompartmentRef.current.of(editorPrefsStore.prefs.showLineNumbers ? lineNumbers() : []),
+        spellcheckCompartmentRef.current.of(
+          EditorView.contentAttributes.of({
+            spellcheck: editorPrefsStore.prefs.spellcheck ? 'true' : 'false',
+          })
+        ),
         foldGutter(),
         highlightActiveLineGutter(),
         highlightSpecialChars(),
@@ -160,7 +213,16 @@ export function useCodeMirrorEditor({
         createTableNavKeymap(),
         createTableHelperExtension(),
         keymap.of([...foldKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap]),
-        knitEditorTheme,
+        widthCompartmentRef.current.of(createKnitEditorTheme(isFullWidthRef.current)),
+        readOnlyCompartmentRef.current.of(
+          readOnlyRef.current
+            ? [
+                EditorState.readOnly.of(true),
+                EditorView.editable.of(false),
+                livePreviewVisualLockFacet.of(true),
+              ]
+            : []
+        ),
         livePreviewDebugCompartment.of(
           isDebugActiveRef.current && viewMode === 'visual'
             ? createLivePreviewDebugExtension(() => debugStore.toggle())
@@ -174,15 +236,6 @@ export function useCodeMirrorEditor({
         }),
         yCollab(ytext, awareness)
       );
-
-      // Mode Zen / lecture : pas d'édition + même verrou visuel LP que le Hover Preview
-      if (readOnly) {
-        extensions.push(
-          EditorState.readOnly.of(true),
-          EditorView.editable.of(false),
-          livePreviewVisualLockFacet.of(true)
-        );
-      }
 
       if (viewMode === 'visual') {
         extensions.push(createMermaidInlinePlugin());
@@ -222,6 +275,7 @@ export function useCodeMirrorEditor({
             hideHoverPreviewRef.current();
           },
           paste: (event, view) => {
+            if (view.state.readOnly) return false;
             const sel = view.state.selection.main;
             const clipboardText = event.clipboardData?.getData('text/plain');
 
@@ -283,11 +337,56 @@ export function useCodeMirrorEditor({
           },
         }),
         EditorView.updateListener.of((update) => {
-          if (!update.docChanged || readOnly) return;
+          if (update.docChanged || update.selectionSet) {
+            const head = update.state.selection.main.head;
+            const lineObj = update.state.doc.lineAt(head);
+            const col = head - lineObj.from + 1;
+            const prev = editorStatusStore.getSnapshot();
+            let words = prev.words;
+            let chars = prev.chars;
+            let readingMin = prev.readingMin;
+            if (update.docChanged || prev.path !== path) {
+              const txt = update.state.doc.toString();
+              chars = txt.length;
+              words = txt.trim() ? txt.trim().split(/\s+/).length : 0;
+              readingMin = Math.ceil(words / 200);
+            }
+            editorStatusStore.update({
+              path,
+              line: lineObj.number,
+              col,
+              words,
+              chars,
+              readingMin,
+            });
+          }
+
+          if (!update.docChanged || update.state.readOnly) return;
           const isRemoteYjsSync = update.transactions.some(
             (tr) => tr.annotation(ySyncAnnotation) !== undefined
           );
-          if (isRemoteYjsSync) return;
+          if (isRemoteYjsSync) {
+            // Hydratation asynchrone CRDT depuis un document initialement vide :
+            // placer le curseur après le frontmatter YAML pour afficher le widget Propriétés.
+            if (
+              update.startState.doc.length === 0 &&
+              update.state.doc.length > 0 &&
+              update.state.selection.main.head === 0
+            ) {
+              const hydrated = update.state.doc.toString();
+              const fmMatch = hydrated.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
+              if (fmMatch) {
+                const targetAnchor = Math.min(hydrated.length, fmMatch[0].length);
+                requestAnimationFrame(() => {
+                  const cur = viewRef.current;
+                  if (cur && cur.state.selection.main.head === 0 && targetAnchor <= cur.state.doc.length) {
+                    cur.dispatch({ selection: { anchor: targetAnchor } });
+                  }
+                });
+              }
+            }
+            return;
+          }
 
           const newText = update.state.doc.toString();
           onChangeRef.current(newText);
@@ -309,7 +408,12 @@ export function useCodeMirrorEditor({
     }
 
     try {
-      const docText = initialContentRef.current;
+      // IMPORTANT : avec yCollab(ytext), EditorState doit partir de ytext.toString() (et non initialContentRef)
+      // pour éviter la désynchronisation / duplication de texte lors de l'hydratation asynchrone.
+      let docText = initialContentRef.current;
+      if (!isHoverPreview) {
+        docText = crdtManager.getContent(path);
+      }
       // Curseur hors frontmatter → widget propriétés LP (page et hover preview)
       let initialAnchor = 0;
       const fmMatch = docText.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
@@ -329,6 +433,21 @@ export function useCodeMirrorEditor({
       });
 
       viewRef.current = view;
+
+      if (!isHoverPreview) {
+        const initHead = view.state.selection.main.head;
+        const initLine = view.state.doc.lineAt(initHead);
+        const initText = view.state.doc.toString();
+        const words = initText.trim() ? initText.trim().split(/\s+/).length : 0;
+        editorStatusStore.update({
+          path,
+          line: initLine.number,
+          col: initHead - initLine.from + 1,
+          words,
+          chars: initText.length,
+          readingMin: Math.ceil(words / 200),
+        });
+      }
 
       // Téléportation vers le curseur d'un pair (avatars sidebar B-035)
       const onTeleport = (ev: Event) => {
@@ -364,6 +483,9 @@ export function useCodeMirrorEditor({
     }
 
     return () => {
+      if (!isHoverPreview) {
+        editorStatusStore.clearIfPath(path);
+      }
       if (!isHoverPreview && saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
@@ -397,8 +519,6 @@ export function useCodeMirrorEditor({
     path,
     viewMode,
     editorVariant,
-    readOnly,
-    isFullWidth,
     isHoverPreview,
     editorRef,
     viewRef,

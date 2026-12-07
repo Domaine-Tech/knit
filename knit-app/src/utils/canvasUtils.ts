@@ -107,16 +107,37 @@ export function isCanvasParseOk(content: string): boolean {
   }
 }
 
-export function parseCanvasContent(content: string): CanvasData {
+/** Parse sécurisé non destructif : retourne ok=false et data vide si JSON corrompu. */
+export function parseCanvasSafe(content: string): {
+  ok: boolean;
+  data: CanvasData;
+  error?: string;
+} {
   const candidate = extractCanvasJsonRaw(content);
-  if (!candidate) return structuredClone(DEFAULT_CANVAS);
-
+  if (!candidate) {
+    return { ok: true, data: structuredClone(DEFAULT_CANVAS) };
+  }
   try {
     const coerced = coerceCanvasData(JSON.parse(candidate));
-    return coerced ?? structuredClone(DEFAULT_CANVAS);
-  } catch {
-    return structuredClone(DEFAULT_CANVAS);
+    if (!coerced) {
+      return {
+        ok: false,
+        data: { nodes: [], edges: [] },
+        error: 'Structure JSON Canvas invalide (nodes/edges attendus).',
+      };
+    }
+    return { ok: true, data: coerced };
+  } catch (err) {
+    return {
+      ok: false,
+      data: { nodes: [], edges: [] },
+      error: err instanceof Error ? err.message : 'JSON Canvas malformé.',
+    };
   }
+}
+
+export function parseCanvasContent(content: string): CanvasData {
+  return parseCanvasSafe(content).data;
 }
 
 export function serializeCanvasContent(original: string, data: CanvasData): string {

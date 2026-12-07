@@ -26,7 +26,7 @@ interface KanbanCardProps {
   onDrop: (e: React.DragEvent) => void;
 }
 
-export const KanbanCard: React.FC<KanbanCardProps> = ({
+export const KanbanCard: React.FC<KanbanCardProps> = React.memo(({
   card,
   isEditing,
   editingText,
@@ -164,7 +164,8 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
                 <button
                   type="button"
                   onClick={onDelete}
-                  title="Retirer la tâche"
+                  data-tooltip="Retirer la tâche"
+                  aria-label="Retirer la tâche"
                   style={{
                     background: 'none',
                     border: 'none',
@@ -185,4 +186,4 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
       </div>
     </div>
   );
-};
+});

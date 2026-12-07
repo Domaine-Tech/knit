@@ -1,0 +1,47 @@
+/* Impression propre (Ctrl+P / PDF) et adaptation responsive < 900px */
+
+@media print {
+  header,
+  nav,
+  aside,
+  .knit-tabbar,
+  .knit-statusbar,
+  .knit-modal-backdrop,
+  .knit-debug-hud,
+  .knit-resizer-line,
+  [data-knit-no-print] {
+    display: none !important;
+  }
+
+  html,
+  body,
+  #root,
+  main,
+  .cm-editor,
+  .cm-scroller {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #18181b !important;
+  }
+
+  .cm-editor {
+    max-width: none !important;
+    box-shadow: none !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .knit-tab {
+    max-width: 140px;
+  }
+
+  .knit-modal-dialog {
+    max-width: calc(100vw - 24px) !important;
+  }
+
+  .knit-view-toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}

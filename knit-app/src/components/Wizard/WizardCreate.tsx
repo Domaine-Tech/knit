@@ -131,7 +131,7 @@ export const WizardCreate: React.FC<WizardCreateProps> = ({
               onChange={(e) => onInstallAiKitChange(e.target.checked)}
               style={{ marginTop: 2 }}
             />
-            <span>Configurer les règles pour agents IA (kit + GUIDE_IA.md)</span>
+            <span>Installer le harnais IA moderne (AGENTS.md, .agents/, règles & skills)</span>
           </label>
           <label
             className="knit-label"

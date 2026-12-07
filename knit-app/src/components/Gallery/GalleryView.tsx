@@ -12,6 +12,7 @@ import { useDebugMode, useDelayedHoverPreview, useRegisterDebugStats } from '../
 import type { GalleryDebugReport } from '../../types';
 import { GalleryDebugHUD } from './GalleryDebugHUD';
 import { DocViewChrome } from '../Workspace/DocViewChrome';
+import { KnitSelect } from '../Form/KnitSelect';
 
 interface GalleryViewProps {
   path: string;
@@ -35,6 +36,9 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
   const { isDebugActive, toggleDebug } = useDebugMode();
   const hoverPreview = useDelayedHoverPreview(200);
   const [indexTick, setIndexTick] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedTag, setSelectedTag] = useState('');
+  const [sortBy, setSortBy] = useState<'default' | 'title' | 'status'>('default');
 
   useEffect(() => {
     return vaultStore.subscribeFrontmatterIndex(() => {
@@ -43,20 +47,41 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
   }, []);
 
   const { cards, source } = useMemo(
-    () => parseGalleryItems(content, path, vaultStore.listIndexedFiles('', 'title', 50)),
+    () => parseGalleryItems(content, path, vaultStore.listIndexedFiles('', 'title', 200)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [content, path, indexTick]
   );
   const fm = useMemo(() => parseSimpleFrontmatter(content).fields, [content]);
   const title = fm.title || fm.titre || fileStem(path) || 'Galerie';
 
-  const uniqueTags = useMemo(() => {
+  const allTags = useMemo(() => {
     const set = new Set<string>();
     for (const c of cards) {
       for (const t of c.tags) set.add(t);
     }
-    return set.size;
+    return Array.from(set).sort();
   }, [cards]);
+
+  const uniqueTags = allTags.length;
+
+  const filteredCards = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = cards.filter((c) => {
+      if (selectedTag && !c.tags.includes(selectedTag)) return false;
+      if (q) {
+        const hay = `${c.title} ${c.path} ${c.tags.join(' ')} ${c.status || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    if (sortBy === 'title') {
+      return [...list].sort((a, b) => a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' }));
+    }
+    if (sortBy === 'status') {
+      return [...list].sort((a, b) => (a.status || '').localeCompare(b.status || '', 'fr'));
+    }
+    return list;
+  }, [cards, searchQuery, selectedTag, sortBy]);
 
   const galleryDebugReport = useMemo((): GalleryDebugReport => {
     return {
@@ -74,12 +99,12 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
       className={readOnly ? 'knit-view-readonly' : undefined}
       style={{
         position: 'relative',
-        flex: readOnly ? 'none' : 1,
+        flex: compactChrome ? 'none' : 1,
         display: 'flex',
         flexDirection: 'column',
-        height: readOnly ? 'auto' : '100%',
+        height: compactChrome ? 'auto' : '100%',
         minHeight: 0,
-        overflow: readOnly ? 'visible' : 'hidden',
+        overflow: compactChrome ? 'visible' : 'hidden',
       }}
     >
       <DocViewChrome
@@ -89,32 +114,68 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
         onSwitchToEditor={onSwitchToEditor}
         subtitle={
           <span style={{ fontSize: 11, color: 'var(--knit-text-muted)' }}>
-            {cards.length} carte(s)
+            {filteredCards.length} / {cards.length} carte(s)
           </span>
+        }
+        trailing={
+          !compactChrome ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="text"
+                className="knit-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filtrer…"
+                style={{ width: 130, height: 24, fontSize: 11 }}
+              />
+              {allTags.length > 0 && (
+                <KnitSelect
+                  style={{ height: 24, fontSize: 11, minWidth: 110 }}
+                  value={selectedTag}
+                  onChange={setSelectedTag}
+                  options={[
+                    { value: '', label: 'Tous les tags' },
+                    ...allTags.map((t) => ({ value: t, label: `#${t}` })),
+                  ]}
+                />
+              )}
+              <KnitSelect
+                style={{ height: 24, fontSize: 11, minWidth: 115 }}
+                value={sortBy}
+                onChange={(v: string) => setSortBy(v as 'default' | 'title' | 'status')}
+                options={[
+                  { value: 'default', label: 'Ordre source' },
+                  { value: 'title', label: 'Titre A → Z' },
+                  { value: 'status', label: 'Statut' },
+                ]}
+              />
+            </div>
+          ) : undefined
         }
       />
 
       <div
         style={{
-          flex: readOnly ? 'none' : 1,
-          minHeight: readOnly ? undefined : 0,
-          overflow: readOnly ? 'visible' : 'auto',
-          padding: readOnly ? 8 : 16,
+          flex: compactChrome ? 'none' : 1,
+          minHeight: compactChrome ? undefined : 0,
+          overflow: compactChrome ? 'visible' : 'auto',
+          padding: compactChrome ? 8 : 16,
           display: 'grid',
-          gridTemplateColumns: readOnly
+          gridTemplateColumns: compactChrome
             ? 'repeat(auto-fill, minmax(100px, 1fr))'
             : 'repeat(auto-fill, minmax(200px, 1fr))',
-          gap: readOnly ? 8 : 12,
+          gap: compactChrome ? 8 : 12,
           alignContent: 'start',
         }}
       >
-        {cards.length === 0 && (
+        {filteredCards.length === 0 && (
           <p style={{ color: 'var(--knit-text-muted)', fontSize: 13 }}>
-            Ajoutez des WikiLinks, images <code>assets/</code> ou des notes indexées pour peupler la
-            galerie.
+            {cards.length === 0
+              ? 'Ajoutez des WikiLinks, images assets/ ou des notes indexées pour peupler la galerie.'
+              : 'Aucune carte ne correspond aux filtres actifs.'}
           </p>
         )}
-        {cards.map((card, i) => {
+        {filteredCards.map((card, i) => {
           const isImageCard = Boolean(card.banner && card.tags.includes('image'));
           const canHoverPreview = !isImageCard && card.path.endsWith('.md');
           return (
@@ -150,18 +211,18 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
             >
               <div
                 style={{
-                  height: readOnly ? 56 : 100,
+                  height: compactChrome ? 56 : 100,
                   background: card.banner
-                    ? `center/cover no-repeat url(${resolveAssetUrl(card.banner)})`
+                    ? `center/cover no-repeat url("${resolveAssetUrl(card.banner)}")`
                     : 'linear-gradient(135deg, color-mix(in srgb, var(--knit-primary) 25%, transparent), var(--knit-surface-hover))',
                 }}
               />
-              <div style={{ padding: readOnly ? '6px 8px' : '10px 12px' }}>
+              <div style={{ padding: compactChrome ? '6px 8px' : '10px 12px' }}>
                 <div
                   style={{
-                    fontSize: readOnly ? 11 : 13,
+                    fontSize: compactChrome ? 11 : 13,
                     fontWeight: 600,
-                    marginBottom: readOnly ? 4 : 6,
+                    marginBottom: compactChrome ? 4 : 6,
                   }}
                 >
                   {card.title}

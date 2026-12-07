@@ -9,6 +9,8 @@ import { contextMenu } from '../../stores/contextMenuStore';
 import { TableDebugHUD } from './TableDebugHUD';
 import { TableToolbar } from './TableToolbar';
 import { TableAddTaskRow } from './TableAddTaskRow';
+import { GfmTableView } from './GfmTableView';
+import { hasGfmTable } from '../../utils/gfmTableParser';
 import { useKanbanBoard, useDebugMode, useRegisterDebugStats, useTableRows } from '../../hooks';
 
 interface TableViewProps {
@@ -23,7 +25,25 @@ interface TableViewProps {
   compactChrome?: boolean;
 }
 
-export const TableView: React.FC<TableViewProps> = ({
+export const TableView: React.FC<TableViewProps> = (props) => {
+  const content = props.activeFileContent || '';
+  const isKanbanDoc = /^type:\s*kanban\b/im.test(content);
+  if (!isKanbanDoc && hasGfmTable(content)) {
+    return (
+      <GfmTableView
+        path={props.activeFilePath || 'tableau.md'}
+        content={content}
+        onUpdateContent={props.onUpdateContent}
+        onSwitchToEditor={props.onSwitchToEditor}
+        readOnly={props.readOnly}
+        compactChrome={props.compactChrome}
+      />
+    );
+  }
+  return <KanbanTaskTableView {...props} />;
+};
+
+const KanbanTaskTableView: React.FC<TableViewProps> = ({
   activeFilePath,
   activeFileContent = '',
   onUpdateContent,
@@ -331,6 +351,7 @@ export const TableView: React.FC<TableViewProps> = ({
                   <td style={{ padding: '10px 10px', width: 44, minWidth: 44, verticalAlign: 'middle' }}>
                     <input
                       type="checkbox"
+                      className="knit-checkbox"
                       checked={row.completed}
                       disabled={readOnly}
                       onChange={readOnly ? undefined : () => handleToggleTaskCheckbox(row)}
@@ -413,8 +434,10 @@ export const TableView: React.FC<TableViewProps> = ({
                   {!readOnly && (
                     <td style={{ padding: '10px 10px', width: 70, minWidth: 70, textAlign: 'right', verticalAlign: 'middle' }}>
                       <button
+                        type="button"
                         onClick={() => handleDeleteTask(row)}
-                        title="Supprimer la tâche"
+                        data-tooltip="Supprimer la tâche"
+                        aria-label="Supprimer la tâche"
                         style={{
                           background: 'none',
                           border: 'none',
@@ -422,7 +445,7 @@ export const TableView: React.FC<TableViewProps> = ({
                           padding: 3,
                           cursor: 'pointer',
                         }}
-                        onMouseEnter={(e) => (e.currentTarget.style.color = '#EF4444')}
+                        onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--knit-danger)')}
                         onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--knit-text-muted)')}
                       >
                         <DuotoneIcon name="trash" size={13} />

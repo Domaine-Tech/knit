@@ -103,7 +103,7 @@ export const ViewDebugHUDShell: React.FC<ViewDebugHUDShellProps> = ({
             className="knit-debug-btn"
             data-tooltip="Désactiver le mode debug"
             data-shortcut="Ctrl+Alt+D"
-            style={{ color: '#EF4444', borderColor: 'rgba(239, 68, 68, 0.4)' }}
+            style={{ color: 'var(--knit-danger)', borderColor: 'var(--knit-danger)' }}
           >
             <DuotoneIcon name="close" size={12} />
             <span>Quitter Debug</span>

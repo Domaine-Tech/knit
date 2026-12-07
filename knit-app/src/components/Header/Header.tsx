@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import { DuotoneIcon } from '../Icons/DuotoneIcon';
 import type { ThemeMode } from '../../types';
 import { ColorPickerPopover } from './ColorPickerPopover';
@@ -7,17 +7,28 @@ import { vaultStore } from '../../stores/vaultStore';
 import { vaultRegistry } from '../../stores/vaultRegistry';
 import { networkStore } from '../../stores/networkStore';
 import { COLLABORATIVE_PALETTE } from '../../theme/theme';
-import { NetworkModal } from '../Network/NetworkModal';
-import { ProfileModal } from '../Profile/ProfileModal';
-import { SettingsModal } from '../Modal/SettingsModal';
-import { VaultSwitcherModal } from '../Modal/VaultSwitcherModal';
 import { WindowControls } from './WindowControls';
 import { getAppVersion, APP_VERSION, isTauriEnvironment } from '../../utils';
 import { debugStore } from '../../stores/debugStore';
 import { useDebugMode } from '../../hooks';
 import { updateStore } from '../../stores/updateStore';
-import { UpdateModal } from '../Updater/UpdateModal';
 import { UpdateBanner } from '../Updater/UpdateBanner';
+
+const NetworkModal = React.lazy(() =>
+  import('../Network/NetworkModal').then((m) => ({ default: m.NetworkModal }))
+);
+const ProfileModal = React.lazy(() =>
+  import('../Profile/ProfileModal').then((m) => ({ default: m.ProfileModal }))
+);
+const SettingsModal = React.lazy(() =>
+  import('../Modal/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const VaultSwitcherModal = React.lazy(() =>
+  import('../Modal/VaultSwitcherModal').then((m) => ({ default: m.VaultSwitcherModal }))
+);
+const UpdateModal = React.lazy(() =>
+  import('../Updater/UpdateModal').then((m) => ({ default: m.UpdateModal }))
+);
 
 interface HeaderProps {
   theme: ThemeMode;
@@ -252,22 +263,16 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
         <button
           type="button"
-          className="knit-btn"
+          className="knit-btn knit-btn-ghost"
           data-tooltip="Changer de coffre-fort"
           data-shortcut="Ctrl+Shift+O"
           onClick={() => setIsVaultSwitcherOpen(true)}
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
             maxWidth: 220,
-            padding: '3px 8px',
-            fontSize: 11,
+            padding: '0 8px',
             fontWeight: 600,
             color: 'var(--knit-text-secondary)',
             border: '1px solid var(--knit-border)',
-            borderRadius: 'var(--knit-radius-sm)',
-            backgroundColor: 'transparent',
           }}
         >
           <DuotoneIcon name="vault" size={13} />
@@ -289,14 +294,17 @@ export const Header: React.FC<HeaderProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingRight: 8 }}>
         {/* Quick Switcher & Palette de commandes */}
         <button
+          type="button"
           onClick={onOpenQuickSwitcher}
           data-tooltip="Recherche rapide de notes"
           data-shortcut="Ctrl+O"
+          aria-label="Recherche rapide de notes"
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: 5,
-            padding: '3px 8px',
+            height: 28,
+            padding: '0 8px',
             borderRadius: 'var(--knit-radius-sm)',
             backgroundColor: 'transparent',
             border: '1px solid var(--knit-border)',
@@ -313,14 +321,17 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={onOpenCommandPalette}
           data-tooltip="Palette de commandes"
           data-shortcut="Ctrl+P"
+          aria-label="Palette de commandes"
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: 5,
-            padding: '3px 8px',
+            height: 28,
+            padding: '0 8px',
             borderRadius: 'var(--knit-radius-sm)',
             backgroundColor: 'transparent',
             border: '1px solid var(--knit-border)',
@@ -337,18 +348,20 @@ export const Header: React.FC<HeaderProps> = ({
 
         {onToggleZenMode && (
           <button
+            type="button"
             onClick={onToggleZenMode}
             data-tooltip={
               isZenMode
-                ? 'Quitter le mode lecture (Ctrl+Shift+F)'
-                : 'Mode lecture : focus + lecture seule, liens au clic simple (Ctrl+Shift+F)'
+                ? 'Quitter le mode lecture'
+                : 'Mode lecture : focus + lecture seule, liens au clic simple'
             }
-            data-shortcut="Ctrl+Shift+F"
+            data-shortcut="Ctrl+Shift+L"
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: 5,
-              padding: '3px 8px',
+              height: 28,
+              padding: '0 8px',
               borderRadius: 'var(--knit-radius-sm)',
               backgroundColor: isZenMode ? 'var(--knit-primary-alpha)' : 'transparent',
               border: '1px solid var(--knit-border)',
@@ -365,14 +378,16 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Bouton Agenda Global */}
         <button
+          type="button"
           onClick={handleOpenAgenda}
-          data-tooltip="Ouvrir l'Agenda Global du coffre (Ctrl+Shift+A)"
+          data-tooltip="Ouvrir l'Agenda Global du coffre"
           data-shortcut="Ctrl+Shift+A"
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: 5,
-            padding: '3px 8px',
+            height: 28,
+            padding: '0 8px',
             borderRadius: 'var(--knit-radius-sm)',
             backgroundColor: isAgendaActive ? 'var(--knit-primary-alpha)' : 'transparent',
             border: isAgendaActive ? '1px solid var(--knit-primary)' : '1px solid var(--knit-border)',
@@ -380,7 +395,7 @@ export const Header: React.FC<HeaderProps> = ({
             fontSize: 11,
             fontWeight: isAgendaActive ? 700 : 500,
             cursor: 'pointer',
-            transition: 'all var(--knit-transition-fast)',
+            transition: 'background-color var(--knit-transition-fast)',
           }}
           onMouseEnter={(e) => {
             if (!isAgendaActive) e.currentTarget.style.backgroundColor = 'var(--knit-surface-hover)';
@@ -410,15 +425,16 @@ export const Header: React.FC<HeaderProps> = ({
             display: 'flex',
             alignItems: 'center',
             gap: 5,
-            padding: '3px 8px',
+            height: 28,
+            padding: '0 8px',
             borderRadius: 'var(--knit-radius-sm)',
-            backgroundColor: isDebugActive ? 'rgba(239, 68, 68, 0.15)' : 'transparent',
-            border: isDebugActive ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid var(--knit-border)',
-            color: isDebugActive ? '#EF4444' : 'var(--knit-text-secondary)',
+            backgroundColor: isDebugActive ? 'var(--knit-danger-soft)' : 'transparent',
+            border: isDebugActive ? '1px solid var(--knit-danger)' : '1px solid var(--knit-border)',
+            color: isDebugActive ? 'var(--knit-danger)' : 'var(--knit-text-secondary)',
             fontSize: 11,
             fontWeight: isDebugActive ? 700 : 500,
             cursor: 'pointer',
-            transition: 'all var(--knit-transition-fast)',
+            transition: 'background-color var(--knit-transition-fast)',
           }}
           onMouseEnter={(e) => {
             if (!isDebugActive) e.currentTarget.style.backgroundColor = 'var(--knit-surface-hover)';
@@ -427,7 +443,7 @@ export const Header: React.FC<HeaderProps> = ({
             if (!isDebugActive) e.currentTarget.style.backgroundColor = 'transparent';
           }}
         >
-          <DuotoneIcon name="bug" size={13} style={{ color: isDebugActive ? '#EF4444' : 'currentColor' }} />
+          <DuotoneIcon name="bug" size={13} style={{ color: isDebugActive ? 'var(--knit-danger)' : 'currentColor' }} />
           <span>Debug</span>
           {isDebugActive && (
             <span
@@ -435,8 +451,8 @@ export const Header: React.FC<HeaderProps> = ({
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                backgroundColor: '#EF4444',
-                boxShadow: '0 0 6px #EF4444',
+                backgroundColor: 'var(--knit-danger)',
+                boxShadow: '0 0 6px var(--knit-danger)',
                 marginLeft: 1,
               }}
             />
@@ -456,14 +472,14 @@ export const Header: React.FC<HeaderProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              width: 30,
-              height: 30,
+              width: 28,
+              height: 28,
               padding: 0,
               borderRadius: 'var(--knit-radius-sm)',
               backgroundColor: isColorPickerOpen ? 'var(--knit-surface-hover)' : 'transparent',
               border: '1px solid var(--knit-border)',
               cursor: 'pointer',
-              transition: 'all var(--knit-transition-fast)',
+              transition: 'background-color var(--knit-transition-fast)',
             }}
             onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--knit-surface-hover)')}
             onMouseLeave={(e) => {
@@ -478,7 +494,6 @@ export const Header: React.FC<HeaderProps> = ({
                 borderRadius: '50%',
                 backgroundColor: 'var(--knit-primary)',
                 border: '1px solid var(--knit-border)',
-                boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.12)',
               }}
             />
           </button>
@@ -500,8 +515,8 @@ export const Header: React.FC<HeaderProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            width: 30,
-            height: 30,
+            width: 28,
+            height: 28,
             padding: 0,
             borderRadius: 'var(--knit-radius-sm)',
             backgroundColor: isSettingsOpen ? 'var(--knit-surface-hover)' : 'transparent',
@@ -514,13 +529,15 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={() => setIsNetworkModalOpen(true)}
           data-tooltip="Réseau P2P Iroh & Collaborateurs"
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: 6,
-            padding: '4px 10px',
+            height: 28,
+            padding: '0 10px',
             borderRadius: 'var(--knit-radius-sm)',
             backgroundColor: networkStore.connectedPeers.length > 0 ? 'var(--knit-surface)' : 'transparent',
             border: '1px solid var(--knit-border)',
@@ -528,7 +545,7 @@ export const Header: React.FC<HeaderProps> = ({
             fontWeight: 500,
             color: 'var(--knit-text)',
             cursor: 'pointer',
-            transition: 'all var(--knit-transition-fast)',
+            transition: 'background-color var(--knit-transition-fast)',
           }}
           onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--knit-surface-hover)')}
           onMouseLeave={(e) => {
@@ -540,8 +557,8 @@ export const Header: React.FC<HeaderProps> = ({
               width: 8,
               height: 8,
               borderRadius: '50%',
-              backgroundColor: networkStore.isNetworkActive ? '#10B981' : 'var(--knit-text-muted)',
-              boxShadow: networkStore.isNetworkActive ? '0 0 6px #10B981' : 'none',
+              backgroundColor: networkStore.isNetworkActive ? 'var(--knit-success)' : 'var(--knit-text-muted)',
+              boxShadow: networkStore.isNetworkActive ? '0 0 6px var(--knit-success)' : 'none',
               flexShrink: 0,
             }}
           />
@@ -555,19 +572,21 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Badge Profil Utilisateur */}
         <button
+          type="button"
           onClick={() => setIsProfileModalOpen(true)}
-          title={`Mon profil : ${networkStore.currentProfile?.display_name || 'Profil'} — Cliquez pour éditer`}
+          data-tooltip={`Mon profil : ${networkStore.currentProfile?.display_name || 'Profil'} — Cliquez pour éditer`}
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: 6,
-            padding: '2px 8px 2px 3px',
+            height: 28,
+            padding: '0 8px 0 4px',
             borderRadius: 'var(--knit-radius-sm)',
             backgroundColor: 'transparent',
             border: '1px solid var(--knit-border)',
             color: 'var(--knit-text)',
             cursor: 'pointer',
-            transition: 'all var(--knit-transition-fast)',
+            transition: 'background-color var(--knit-transition-fast)',
           }}
           onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--knit-surface-hover)')}
           onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
@@ -622,8 +641,10 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Toggle Theme sombre / clair */}
         <button
+          type="button"
           onClick={onThemeToggle}
-          title={theme === 'dark' ? 'Basculer en thème clair' : 'Basculer en thème sombre'}
+          data-tooltip={theme === 'dark' ? 'Basculer en thème clair' : 'Basculer en thème sombre'}
+          aria-label={theme === 'dark' ? 'Basculer en thème clair' : 'Basculer en thème sombre'}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -647,41 +668,59 @@ export const Header: React.FC<HeaderProps> = ({
       <WindowControls />
     </div>
 
-      <NetworkModal isOpen={isNetworkModalOpen} onClose={() => setIsNetworkModalOpen(false)} />
-      <ProfileModal isOpen={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} />
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        theme={theme}
-        hue={hue}
-        onThemeChange={(t) => {
-          if (onThemeChange) onThemeChange(t);
-          else onThemeToggle();
-        }}
-        onHueChange={onHueChange}
-      />
-      <VaultSwitcherModal
-        isOpen={isVaultSwitcherOpen}
-        onClose={() => setIsVaultSwitcherOpen(false)}
-        onOpenWizard={() => {
-          setIsVaultSwitcherOpen(false);
-          // openWizard déjà appelé par le modal « Créer / Rejoindre » ;
-          // garde-fou si d'autres actions ne font que demander le Wizard
-          if (!vaultStore.needsWizard) {
-            onRequestWizard?.();
-          }
-        }}
-      />
-      {updateSnap.available ? (
-        <UpdateModal
-          isOpen={updateSnap.modalOpen}
-          onClose={() => updateStore.closeModal()}
+      {isNetworkModalOpen && (
+        <Suspense fallback={null}>
+          <NetworkModal isOpen={isNetworkModalOpen} onClose={() => setIsNetworkModalOpen(false)} />
+        </Suspense>
+      )}
+      {isProfileModalOpen && (
+        <Suspense fallback={null}>
+          <ProfileModal isOpen={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} />
+        </Suspense>
+      )}
+      {isSettingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            isOpen={isSettingsOpen}
+            onClose={() => setIsSettingsOpen(false)}
+            theme={theme}
+            hue={hue}
+            onThemeChange={(t) => {
+              if (onThemeChange) onThemeChange(t);
+              else onThemeToggle();
+            }}
+            onHueChange={onHueChange}
+          />
+        </Suspense>
+      )}
+      {isVaultSwitcherOpen && (
+        <Suspense fallback={null}>
+          <VaultSwitcherModal
+            isOpen={isVaultSwitcherOpen}
+            onClose={() => setIsVaultSwitcherOpen(false)}
+            onOpenWizard={() => {
+              setIsVaultSwitcherOpen(false);
+              // openWizard déjà appelé par le modal « Créer / Rejoindre » ;
+              // garde-fou si d'autres actions ne font que demander le Wizard
+              if (!vaultStore.needsWizard) {
+                onRequestWizard?.();
+              }
+            }}
+          />
+        </Suspense>
+      )}
+      {updateSnap.available && updateSnap.modalOpen ? (
+        <Suspense fallback={null}>
+          <UpdateModal
+            isOpen={updateSnap.modalOpen}
+            onClose={() => updateStore.closeModal()}
           currentVersion={updateSnap.currentVersion ?? appVersion}
           update={updateSnap.available}
           status={updateSnap.status}
           progress={updateSnap.progress}
           error={updateSnap.error}
-        />
+          />
+        </Suspense>
       ) : null}
     </header>
   );

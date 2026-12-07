@@ -1,17 +1,28 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { Header } from './components/Header/Header';
 import { Sidebar } from './components/Sidebar/Sidebar';
 import { TabBar } from './components/Tabs/TabBar';
 import { DocumentPane } from './components/Workspace/DocumentPane';
-import { QuickSwitcherModal } from './components/Modal/QuickSwitcherModal';
-import { CommandPaletteModal } from './components/Modal/CommandPaletteModal';
-import { GlobalAgendaModal } from './components/Calendar/GlobalAgendaModal';
 import { HoverPreviewHost } from './components/Editor/HoverPreviewHost';
 import { ToastContainer } from './components/Toast/ToastContainer';
 import { ContextMenuContainer } from './components/ContextMenu/ContextMenuContainer';
 import { TooltipContainer } from './components/Tooltip/TooltipContainer';
-import { Wizard } from './components/Wizard/Wizard';
+import { DialogHost } from './components/Common/DialogHost';
+import { StatusBar } from './components/StatusBar/StatusBar';
 import { ProfileNameGate } from './components/Profile/ProfileNameGate';
+
+const QuickSwitcherModal = React.lazy(() =>
+  import('./components/Modal/QuickSwitcherModal').then((m) => ({ default: m.QuickSwitcherModal }))
+);
+const CommandPaletteModal = React.lazy(() =>
+  import('./components/Modal/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal }))
+);
+const GlobalAgendaModal = React.lazy(() =>
+  import('./components/Calendar/GlobalAgendaModal').then((m) => ({ default: m.GlobalAgendaModal }))
+);
+const Wizard = React.lazy(() =>
+  import('./components/Wizard/Wizard').then((m) => ({ default: m.Wizard }))
+);
 import { networkStore } from './stores/networkStore';
 import { applyTheme, applyHue } from './theme/theme';
 import { tabStore } from './stores/tabStore';
@@ -51,6 +62,7 @@ export const App: React.FC = () => {
     activeGroup2TabId,
     focusedGroupId,
     isSplit,
+    splitDirection,
     sidebarWidth,
     isDraggingSidebar,
     handleSidebarResizeStart,
@@ -89,16 +101,19 @@ export const App: React.FC = () => {
   if (needsWizard) {
     return (
       <>
-        <Wizard
-          pendingInitPath={pendingInitPath}
-          onVaultOpened={() => {
-            vaultStore.clearPendingInit();
-            setVaultEpoch((n) => n + 1);
-          }}
-        />
+        <Suspense fallback={null}>
+          <Wizard
+            pendingInitPath={pendingInitPath}
+            onVaultOpened={() => {
+              vaultStore.clearPendingInit();
+              setVaultEpoch((n) => n + 1);
+            }}
+          />
+        </Suspense>
         <ToastContainer />
         <ContextMenuContainer />
         <TooltipContainer />
+        <DialogHost />
       </>
     );
   }
@@ -185,7 +200,7 @@ export const App: React.FC = () => {
           <div
             onMouseDown={handleSidebarResizeStart}
             onDoubleClick={resetSidebarWidth}
-            title="Glisser pour redimensionner (Double-clic pour 250px)"
+            data-tooltip="Glisser pour redimensionner (Double-clic pour 250px)"
             style={{
               position: 'relative',
               width: 1,
@@ -228,8 +243,9 @@ export const App: React.FC = () => {
           style={{
             flex: 1,
             display: 'flex',
-            flexDirection: 'row',
+            flexDirection: isSplit && splitDirection === 'horizontal' ? 'column' : 'row',
             minWidth: 0,
+            minHeight: 0,
             backgroundColor: 'var(--knit-surface)',
             position: 'relative',
             overflow: 'hidden',
@@ -237,14 +253,16 @@ export const App: React.FC = () => {
         >
           {isSplit ? (
             <>
-              {/* Panneau 1 (Gauche) : Groupe d'onglets 1 indépendant style VS Code */}
+              {/* Panneau 1 : Groupe d'onglets 1 indépendant style VS Code */}
               <div
                 onClick={() => tabStore.setFocusedGroup(1)}
                 style={{
-                  width: `${splitRatio * 100}%`,
+                  width: splitDirection === 'horizontal' ? '100%' : `${splitRatio * 100}%`,
+                  height: splitDirection === 'horizontal' ? `${splitRatio * 100}%` : '100%',
                   display: 'flex',
                   flexDirection: 'column',
-                  minWidth: 150,
+                  minWidth: splitDirection === 'horizontal' ? 0 : 150,
+                  minHeight: splitDirection === 'horizontal' ? 120 : 0,
                   overflow: 'hidden',
                   position: 'relative',
                 }}
@@ -267,6 +285,7 @@ export const App: React.FC = () => {
                     groupId={1}
                     isFocused={focusedGroupId === 1}
                     isSplit={true}
+                    splitDirection={splitDirection}
                     onNewNote={handleNewNote}
                     onToggleSplit={() => tabStore.toggleSplit()}
                   />
@@ -276,40 +295,49 @@ export const App: React.FC = () => {
                 </div>
               </div>
 
-              {/* Poignée de redimensionnement entre les 2 panneaux scindés - Ligne fine 1px style VS Code */}
+              {/* Poignée de redimensionnement entre les 2 panneaux scindés */}
               <div
-                onMouseDown={handleSplitResizeStart}
+                onMouseDown={(e) => handleSplitResizeStart(e, splitDirection)}
                 onDoubleClick={resetSplitRatio}
-                title="Glisser pour redimensionner (Double-clic pour 50% / 50%)"
+                data-tooltip="Glisser pour redimensionner (Double-clic pour 50% / 50%)"
                 style={{
                   position: 'relative',
-                  width: 1,
+                  width: splitDirection === 'horizontal' ? '100%' : 1,
+                  height: splitDirection === 'horizontal' ? 1 : '100%',
                   backgroundColor: 'var(--knit-border)',
-                  cursor: 'col-resize',
+                  cursor: splitDirection === 'horizontal' ? 'row-resize' : 'col-resize',
                   zIndex: 20,
                   flexShrink: 0,
                 }}
               >
-                {/* Zone interactive invisible plus large pour une saisie facile sans épaisseur visuelle */}
                 <div
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    bottom: 0,
-                    left: -3,
-                    width: 7,
-                    cursor: 'col-resize',
-                  }}
+                  style={
+                    splitDirection === 'horizontal'
+                      ? {
+                          position: 'absolute',
+                          left: 0,
+                          right: 0,
+                          top: -3,
+                          height: 7,
+                          cursor: 'row-resize',
+                        }
+                      : {
+                          position: 'absolute',
+                          top: 0,
+                          bottom: 0,
+                          left: -3,
+                          width: 7,
+                          cursor: 'col-resize',
+                        }
+                  }
                 />
-                {/* Ligne lumineuse active au survol ou glissement */}
                 <div
                   className="knit-resizer-line"
                   style={{
                     position: 'absolute',
-                    top: 0,
-                    bottom: 0,
-                    left: 0,
-                    width: 2,
+                    ...(splitDirection === 'horizontal'
+                      ? { left: 0, right: 0, top: 0, height: 2 }
+                      : { top: 0, bottom: 0, left: 0, width: 2 }),
                     backgroundColor: isDraggingSplit ? 'var(--knit-primary)' : 'transparent',
                     boxShadow: isDraggingSplit ? '0 0 6px var(--knit-primary)' : 'none',
                     transition: 'background-color 0.15s ease, box-shadow 0.15s ease',
@@ -317,14 +345,16 @@ export const App: React.FC = () => {
                 />
               </div>
 
-              {/* Panneau 2 (Droit) : Groupe d'onglets 2 indépendant style VS Code */}
+              {/* Panneau 2 : Groupe d'onglets 2 indépendant style VS Code */}
               <div
                 onClick={() => tabStore.setFocusedGroup(2)}
                 style={{
-                  width: `${(1 - splitRatio) * 100}%`,
+                  width: splitDirection === 'horizontal' ? '100%' : `${(1 - splitRatio) * 100}%`,
+                  height: splitDirection === 'horizontal' ? `${(1 - splitRatio) * 100}%` : '100%',
                   display: 'flex',
                   flexDirection: 'column',
-                  minWidth: 150,
+                  minWidth: splitDirection === 'horizontal' ? 0 : 150,
+                  minHeight: splitDirection === 'horizontal' ? 120 : 0,
                   overflow: 'hidden',
                   position: 'relative',
                 }}
@@ -347,6 +377,7 @@ export const App: React.FC = () => {
                     groupId={2}
                     isFocused={focusedGroupId === 2}
                     isSplit={true}
+                    splitDirection={splitDirection}
                     onNewNote={handleNewNote}
                     onCloseSplit={() => tabStore.closeSplit()}
                   />
@@ -388,42 +419,56 @@ export const App: React.FC = () => {
         </main>
       </div>
 
+      {!isZenMode && <StatusBar />}
+
       {/* Modale Quick Switcher (Ctrl+O) */}
-      <QuickSwitcherModal
-        isOpen={isQuickSwitcherOpen}
-        onClose={() => setIsQuickSwitcherOpen(false)}
-        onSelectFile={(path, inNewTab) => {
-          setIsQuickSwitcherOpen(false);
-          setTargetLine(undefined);
-          if (inNewTab) {
-            handleMiddleClickFile(path);
-          } else {
-            handleSelectFile(path, false);
-          }
-        }}
-      />
+      {isQuickSwitcherOpen && (
+        <Suspense fallback={null}>
+          <QuickSwitcherModal
+            isOpen={isQuickSwitcherOpen}
+            onClose={() => setIsQuickSwitcherOpen(false)}
+            onSelectFile={(path, inNewTab) => {
+              setIsQuickSwitcherOpen(false);
+              setTargetLine(undefined);
+              if (inNewTab) {
+                handleMiddleClickFile(path);
+              } else {
+                handleSelectFile(path, false);
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Palette de commandes (Ctrl+P) */}
-      <CommandPaletteModal
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        commands={commands}
-      />
+      {isCommandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPaletteModal
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            commands={commands}
+          />
+        </Suspense>
+      )}
 
       {/* Agenda global du coffre (modale — pas un onglet fichier) */}
-      <GlobalAgendaModal
-        isOpen={isGlobalAgendaOpen}
-        onClose={closeGlobalAgenda}
-        initialDate={globalAgendaFocusDate}
-        onOpenFile={(path, line, opts) => {
-          if (line != null && line > 0) setTargetLine(line);
-          if (opts?.newTab) {
-            void handleMiddleClickFile(path);
-          } else {
-            void handleSelectFile(path, false);
-          }
-        }}
-      />
+      {isGlobalAgendaOpen && (
+        <Suspense fallback={null}>
+          <GlobalAgendaModal
+            isOpen={isGlobalAgendaOpen}
+            onClose={closeGlobalAgenda}
+            initialDate={globalAgendaFocusDate}
+            onOpenFile={(path, line, opts) => {
+              if (line != null && line > 0) setTargetLine(line);
+              if (opts?.newTab) {
+                void handleMiddleClickFile(path);
+              } else {
+                void handleSelectFile(path, false);
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Hover Preview global (Agenda, Canvas, recherche — hors Editor) */}
       <HoverPreviewHost />
@@ -437,6 +482,9 @@ export const App: React.FC = () => {
 
       {/* Tooltips modernes et unifiés */}
       <TooltipContainer />
+
+      {/* Dialogues modaux Knit */}
+      <DialogHost />
     </div>
   );
 };

@@ -68,8 +68,20 @@ pub fn parse_frontmatter(content: &str) -> FrontmatterDoc {
     }
 
     let raw_frontmatter = fm_lines.join("\n");
-    let mut fields = HashMap::new();
-    let mut ordered_keys = Vec::new();
+    let mut fields: HashMap<String, String> = HashMap::new();
+    let mut ordered_keys: Vec<String> = Vec::new();
+    let mut current_key: Option<String> = None;
+    let mut pending_list: Vec<String> = Vec::new();
+
+    let flush_pending_list =
+        |key_opt: &Option<String>, list: &mut Vec<String>, map: &mut HashMap<String, String>| {
+            if !list.is_empty() {
+                if let Some(ref k) = key_opt {
+                    map.insert(k.clone(), format!("[{}]", list.join(", ")));
+                }
+                list.clear();
+            }
+        };
 
     for line in &fm_lines {
         let trimmed = line.trim();
@@ -77,11 +89,41 @@ pub fn parse_frontmatter(content: &str) -> FrontmatterDoc {
             continue;
         }
 
+        let is_indented = line.starts_with(' ') || line.starts_with('\t');
+
+        if is_indented {
+            if let Some(item_raw) = trimmed.strip_prefix("- ").or_else(|| (trimmed == "-").then_some("")) {
+                let mut item = item_raw.trim();
+                if ((item.starts_with('"') && item.ends_with('"'))
+                    || (item.starts_with('\'') && item.ends_with('\'')))
+                    && item.len() >= 2
+                {
+                    item = &item[1..item.len() - 1];
+                }
+                if !item.is_empty() {
+                    pending_list.push(item.to_string());
+                }
+                continue;
+            }
+            if current_key.is_some() && !trimmed.contains(':') {
+                if let Some(ref k) = current_key {
+                    let prev = fields.get(k).cloned().unwrap_or_default();
+                    let joined = if prev.is_empty() {
+                        trimmed.to_string()
+                    } else {
+                        format!("{} {}", prev, trimmed)
+                    };
+                    fields.insert(k.clone(), joined);
+                }
+                continue;
+            }
+        }
+
         if let Some((k, v)) = trimmed.split_once(':') {
+            flush_pending_list(&current_key, &mut pending_list, &mut fields);
             let key = k.trim().to_string();
             let mut val = v.trim();
 
-            // Enlever les guillemets englobants si présents
             if ((val.starts_with('"') && val.ends_with('"'))
                 || (val.starts_with('\'') && val.ends_with('\'')))
                 && val.len() >= 2
@@ -92,9 +134,11 @@ pub fn parse_frontmatter(content: &str) -> FrontmatterDoc {
             if !fields.contains_key(&key) {
                 ordered_keys.push(key.clone());
             }
-            fields.insert(key, val.to_string());
+            fields.insert(key.clone(), val.to_string());
+            current_key = Some(key);
         }
     }
+    flush_pending_list(&current_key, &mut pending_list, &mut fields);
 
     let body = body_lines.join("\n");
 
@@ -268,5 +312,23 @@ Corps
         let doc2 = parse_frontmatter(&updated);
         assert_eq!(doc2.fields.get("statut").unwrap(), "termine");
         assert!(updated.contains("# Titre CRLF"));
+    }
+
+    #[test]
+    fn test_multiline_yaml_list_and_quoted_colon() {
+        let content = r#"---
+titre: "Knit: Guide"
+tags:
+  - rust
+  - "p2p"
+  - tauri
+---
+
+# Contenu
+"#;
+        let doc = parse_frontmatter(content);
+        assert!(doc.has_frontmatter);
+        assert_eq!(doc.fields.get("titre").unwrap(), "Knit: Guide");
+        assert_eq!(doc.fields.get("tags").unwrap(), "[rust, p2p, tauri]");
     }
 }

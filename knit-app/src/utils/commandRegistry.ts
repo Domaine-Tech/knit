@@ -2,14 +2,18 @@ import { tabStore } from '../stores/tabStore';
 import { vaultStore } from '../stores/vaultStore';
 import { debugStore } from '../stores/debugStore';
 import { toast } from '../stores/toastStore';
+import { dialog } from '../stores/dialogStore';
 import { applyTheme } from '../theme/theme';
 import type { CommandItem, CommandRegistryOptions } from '../types';
 import { CONVERTIBLE_DOC_TYPES } from './docTypeRegistry';
+import { createNoteFromTemplate, listAvailableTemplates } from './templateUtils';
+import { downloadActiveNoteAsHtml, printActiveNote } from './exportUtils';
 
 export function buildCommandList(opts: CommandRegistryOptions): CommandItem[] {
   const {
     splitTabId,
     activeTab,
+    focusedGroupId = 1,
     isZenMode,
     theme,
     setIsZenMode,
@@ -22,6 +26,7 @@ export function buildCommandList(opts: CommandRegistryOptions): CommandItem[] {
     handleOpenDailyNote,
     handlePackageContext,
     handleOpenGlobalAgenda,
+    handleOpenGlobalSearch,
   } = opts;
 
   return [
@@ -47,6 +52,68 @@ export function buildCommandList(opts: CommandRegistryOptions): CommandItem[] {
       icon: 'split',
       action: () => tabStore.toggleSplit(),
     },
+    ...(tabStore.isSplit
+      ? [
+          {
+            id: 'cmd-toggle-split-dir',
+            title:
+              tabStore.splitDirection === 'vertical'
+                ? 'Disposition Split : Empiler horizontalement'
+                : 'Disposition Split : Côte à côte vertical',
+            category: 'Affichage',
+            icon: 'split' as const,
+            action: () => tabStore.toggleSplitDirection(),
+          },
+        ]
+      : []),
+    {
+      id: 'cmd-new-from-template',
+      title: 'Nouvelle note depuis un modèle…',
+      category: 'Fichiers',
+      icon: 'file-text',
+      action: async () => {
+        const templates = await listAvailableTemplates();
+        const namesList = templates.map((t) => t.name).join(', ');
+        const chosen = await dialog.prompt({
+          title: 'Choisir un modèle',
+          message: `Modèles disponibles : ${namesList}`,
+          defaultValue: templates[0]?.name || 'Réunion',
+          confirmLabel: 'Suivant',
+        });
+        if (!chosen) return;
+        const noteTitle = await dialog.prompt({
+          title: 'Titre de la nouvelle note',
+          message: `Modèle sélectionné : ${chosen}`,
+          placeholder: 'Ex: Réunion architecture',
+          confirmLabel: 'Créer',
+        });
+        if (!noteTitle) return;
+        try {
+          const created = await createNoteFromTemplate(chosen, noteTitle);
+          toast.success('Note créée depuis modèle', created);
+        } catch (err: unknown) {
+          toast.error('Impossible de créer la note', String(err));
+        }
+      },
+    },
+    ...(activeTab && activeTab.docType !== 'image'
+      ? [
+          {
+            id: 'cmd-export-html',
+            title: 'Exporter la note active en HTML',
+            category: 'Export',
+            icon: 'download' as const,
+            action: () => downloadActiveNoteAsHtml(activeTab.title, activeTab.content),
+          },
+          {
+            id: 'cmd-print-pdf',
+            title: 'Imprimer / Exporter en PDF la note active',
+            category: 'Export',
+            icon: 'file-text' as const,
+            action: () => printActiveNote(activeTab.title, activeTab.content),
+          },
+        ]
+      : []),
     {
       id: 'cmd-toggle-source',
       title: activeTab?.viewMode === 'visual' ? 'Basculer en Code Source brut' : 'Basculer en Rendu Visuel',
@@ -54,7 +121,7 @@ export function buildCommandList(opts: CommandRegistryOptions): CommandItem[] {
       shortcut: 'Ctrl+E',
       icon: 'command',
       action: () => {
-        if (activeTab) tabStore.toggleViewMode(activeTab.id);
+        if (activeTab) tabStore.toggleViewMode(activeTab.id, focusedGroupId);
       },
     },
     {
@@ -63,7 +130,7 @@ export function buildCommandList(opts: CommandRegistryOptions): CommandItem[] {
         ? 'Quitter le mode lecture'
         : 'Activer le mode lecture (lecture seule, liens au clic simple)',
       category: 'Affichage',
-      shortcut: 'Ctrl+Shift+F',
+      shortcut: 'Ctrl+Shift+L',
       icon: 'sun',
       action: () => setIsZenMode((z) => !z),
     },
@@ -123,8 +190,12 @@ export function buildCommandList(opts: CommandRegistryOptions): CommandItem[] {
       id: 'cmd-global-search',
       title: 'Recherche globale dans tout le coffre',
       category: 'Navigation',
+      shortcut: 'Ctrl+Shift+F',
       icon: 'search',
-      action: () => setSidebarTab('search'),
+      action: () => {
+        if (handleOpenGlobalSearch) handleOpenGlobalSearch();
+        else setSidebarTab('search');
+      },
     },
     {
       id: 'cmd-sidebar-notes',
@@ -146,13 +217,6 @@ export function buildCommandList(opts: CommandRegistryOptions): CommandItem[] {
       category: 'Navigation',
       icon: 'calendar',
       action: () => setSidebarTab('calendar'),
-    },
-    {
-      id: 'cmd-open-agenda',
-      title: 'Ouvrir l\'Agenda global (modale)',
-      category: 'Affichage',
-      icon: 'calendar',
-      action: () => handleOpenGlobalAgenda(),
     },
     {
       id: 'cmd-save-note',
@@ -197,7 +261,7 @@ export function buildCommandList(opts: CommandRegistryOptions): CommandItem[] {
       category: 'Onglets',
       shortcut: 'Ctrl+Tab',
       icon: 'arrow-right',
-      action: () => tabStore.nextTab(),
+      action: () => tabStore.nextTab(focusedGroupId),
     },
     {
       id: 'cmd-prev-tab',
@@ -205,7 +269,7 @@ export function buildCommandList(opts: CommandRegistryOptions): CommandItem[] {
       category: 'Onglets',
       shortcut: 'Ctrl+Shift+Tab',
       icon: 'arrow-right',
-      action: () => tabStore.prevTab(),
+      action: () => tabStore.prevTab(focusedGroupId),
     },
     {
       id: 'cmd-toggle-theme',

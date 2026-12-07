@@ -1,13 +1,30 @@
-import React, { useCallback } from 'react';
+import React, { Suspense, useCallback } from 'react';
 import { Editor } from '../Editor/Editor';
-import { KanbanView } from '../Kanban/KanbanView';
-import { TableView } from '../Table/TableView';
-import { ImageView } from '../Media/ImageView';
-import { CalendarView } from '../Calendar/CalendarView';
-import { CanvasView } from '../Canvas/CanvasView';
-import { SlidesView } from '../Slides/SlidesView';
-import { GalleryView } from '../Gallery/GalleryView';
 import type { DocTypeViewRouterProps } from '../../types';
+
+const KanbanView = React.lazy(() => import('../Kanban/KanbanView').then((m) => ({ default: m.KanbanView })));
+const TableView = React.lazy(() => import('../Table/TableView').then((m) => ({ default: m.TableView })));
+const ImageView = React.lazy(() => import('../Media/ImageView').then((m) => ({ default: m.ImageView })));
+const CalendarView = React.lazy(() => import('../Calendar/CalendarView').then((m) => ({ default: m.CalendarView })));
+const CanvasView = React.lazy(() => import('../Canvas/CanvasView').then((m) => ({ default: m.CanvasView })));
+const SlidesView = React.lazy(() => import('../Slides/SlidesView').then((m) => ({ default: m.SlidesView })));
+const GalleryView = React.lazy(() => import('../Gallery/GalleryView').then((m) => ({ default: m.GalleryView })));
+
+const ViewFallback: React.FC = () => (
+  <div
+    style={{
+      flex: 1,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      fontSize: 12,
+      color: 'var(--knit-text-muted)',
+      padding: 16,
+    }}
+  >
+    Chargement de la vue…
+  </div>
+);
 
 const noopAsync = async (): Promise<void> => undefined;
 const noopChange = (_content: string): void => undefined;
@@ -46,8 +63,10 @@ export const DocTypeViewRouter: React.FC<DocTypeViewRouterProps> = ({
     [onOpenFile]
   );
 
-  const wrapPreview = (node: React.ReactNode): React.ReactNode =>
-    isPreview ? <div className="knit-hover-doctype-root">{node}</div> : node;
+  const wrapLazy = (node: React.ReactNode): React.ReactNode => {
+    const suspended = <Suspense fallback={<ViewFallback />}>{node}</Suspense>;
+    return isPreview ? <div className="knit-hover-doctype-root">{suspended}</div> : suspended;
+  };
 
   if (viewMode === 'source' && !isPreview) {
     return (
@@ -56,6 +75,7 @@ export const DocTypeViewRouter: React.FC<DocTypeViewRouterProps> = ({
         content={content}
         isDirty={isDirty}
         viewMode="source"
+        readOnly={isReadOnly}
         initialLine={initialLine}
         onChange={handleChange}
         onSave={handleSave}
@@ -66,9 +86,9 @@ export const DocTypeViewRouter: React.FC<DocTypeViewRouterProps> = ({
 
   switch (docType) {
     case 'image':
-      return wrapPreview(<ImageView path={path} />);
+      return wrapLazy(<ImageView path={path} compactChrome={isPreview} />);
     case 'kanban':
-      return wrapPreview(
+      return wrapLazy(
         <KanbanView
           activeFilePath={path}
           activeFileContent={content}
@@ -80,7 +100,7 @@ export const DocTypeViewRouter: React.FC<DocTypeViewRouterProps> = ({
         />
       );
     case 'table':
-      return wrapPreview(
+      return wrapLazy(
         <TableView
           activeFilePath={path}
           activeFileContent={content}
@@ -92,7 +112,7 @@ export const DocTypeViewRouter: React.FC<DocTypeViewRouterProps> = ({
         />
       );
     case 'calendar':
-      return wrapPreview(
+      return wrapLazy(
         <CalendarView
           activeFilePath={path}
           variant={isPreview ? 'modal' : 'page'}
@@ -103,7 +123,7 @@ export const DocTypeViewRouter: React.FC<DocTypeViewRouterProps> = ({
         />
       );
     case 'canvas':
-      return wrapPreview(
+      return wrapLazy(
         <CanvasView
           path={path}
           content={content}
@@ -115,7 +135,7 @@ export const DocTypeViewRouter: React.FC<DocTypeViewRouterProps> = ({
         />
       );
     case 'slides':
-      return wrapPreview(
+      return wrapLazy(
         <SlidesView
           content={content}
           onSwitchToEditor={switchEditor}
@@ -124,7 +144,7 @@ export const DocTypeViewRouter: React.FC<DocTypeViewRouterProps> = ({
         />
       );
     case 'gallery':
-      return wrapPreview(
+      return wrapLazy(
         <GalleryView
           path={path}
           content={content}
@@ -135,13 +155,28 @@ export const DocTypeViewRouter: React.FC<DocTypeViewRouterProps> = ({
         />
       );
     case 'note':
-      return wrapPreview(
+      return isPreview ? (
+        <div className="knit-hover-doctype-root">
+          <Editor
+            path={path}
+            content={content}
+            isDirty={isDirty}
+            viewMode="visual"
+            variant="preview"
+            readOnly={isReadOnly}
+            initialLine={initialLine}
+            onChange={handleChange}
+            onSave={handleSave}
+            onNavigateFile={onNavigateFile ?? ((p) => openFile(p))}
+          />
+        </div>
+      ) : (
         <Editor
           path={path}
           content={content}
           isDirty={isDirty}
           viewMode="visual"
-          variant={isPreview ? 'preview' : 'page'}
+          variant="page"
           readOnly={isReadOnly}
           initialLine={initialLine}
           onChange={handleChange}

@@ -1,23 +1,28 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { FileNode } from '../../types';
+import type { ConnectedPeerInfo, FileNode } from '../../types';
 import { flattenVisibleTree } from '../../utils/treeFlatten';
+import { networkStore } from '../../stores/networkStore';
 import { TreeNode } from './TreeNode';
 
 const ROW_HEIGHT = 28;
+const EMPTY_COLLABS: ConnectedPeerInfo[] = [];
 
 export interface VirtualFileTreeProps {
   nodes: FileNode[];
   activePath: string | null;
   selectedPath: string | null;
+  selectedPaths?: Set<string>;
   treeKey: number;
   defaultExpanded: boolean;
   searchQuery: string;
   onSelectTreeNode?: (path: string, isDir: boolean, name: string) => void;
+  onToggleMultiSelect?: (path: string) => void;
   onSelectFile: (path: string, preview: boolean) => void;
   onMiddleClickFile: (path: string) => void;
   onRenameFile?: (path: string) => void;
   onDeletePath?: (path: string, isDir: boolean, name: string) => void;
+  onMoveNode?: (srcPath: string, destPath: string) => void;
 }
 
 /**
@@ -28,18 +33,26 @@ export const VirtualFileTree: React.FC<VirtualFileTreeProps> = ({
   nodes,
   activePath,
   selectedPath,
+  selectedPaths,
   treeKey,
   defaultExpanded,
   searchQuery,
   onSelectTreeNode,
+  onToggleMultiSelect,
   onSelectFile,
   onMiddleClickFile,
   onRenameFile,
   onDeletePath,
+  onMoveNode,
 }) => {
   const parentRef = useRef<HTMLDivElement>(null);
   /** Chemins explicitement dépliés / repliés par l'utilisateur. */
   const [manualOpen, setManualOpen] = useState<Map<string, boolean>>(() => new Map());
+  const [, setNetworkTick] = useState(0);
+
+  useEffect(() => {
+    return networkStore.subscribe(() => setNetworkTick((n) => n + 1));
+  }, []);
 
   useEffect(() => {
     setManualOpen(new Map());
@@ -82,6 +95,20 @@ export const VirtualFileTree: React.FC<VirtualFileTreeProps> = ({
   return (
     <div
       ref={parentRef}
+      onDragOver={(e) => {
+        if (onMoveNode && e.dataTransfer.types.includes('application/knit-file')) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+        }
+      }}
+      onDrop={(e) => {
+        if (!onMoveNode) return;
+        const src = e.dataTransfer.getData('application/knit-file');
+        if (!src || !src.includes('/')) return;
+        e.preventDefault();
+        const baseName = src.split('/').pop();
+        if (baseName) onMoveNode(src, baseName);
+      }}
       style={{
         flex: 1,
         overflowY: 'auto',
@@ -101,6 +128,7 @@ export const VirtualFileTree: React.FC<VirtualFileTreeProps> = ({
           const item = flat[vItem.index];
           if (!item) return null;
           const open = item.node.is_dir ? isExpanded(item.node.path) : false;
+          const collabs = networkStore.getCollaboratorsForFile(item.node.path);
           return (
             <div
               key={`${item.node.id}-${treeKey}`}
@@ -118,11 +146,16 @@ export const VirtualFileTree: React.FC<VirtualFileTreeProps> = ({
                 node={item.node}
                 activePath={activePath}
                 selectedPath={selectedPath}
+                selectedPaths={selectedPaths}
+                collaborators={collabs.length > 0 ? collabs : EMPTY_COLLABS}
+                peerAvatarDataUrls={networkStore.peerAvatarDataUrls}
                 onSelectTreeNode={onSelectTreeNode}
+                onToggleMultiSelect={onToggleMultiSelect}
                 onSelectFile={onSelectFile}
                 onMiddleClickFile={onMiddleClickFile}
                 onRenameFile={onRenameFile}
                 onDeletePath={onDeletePath}
+                onMoveNode={onMoveNode}
                 depth={item.depth}
                 defaultExpanded={false}
                 searchQuery={searchQuery}

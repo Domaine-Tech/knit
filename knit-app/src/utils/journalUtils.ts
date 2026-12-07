@@ -2,9 +2,10 @@
  * Notes quotidiennes : chemin + template Markdown unique (B-031 / journal/).
  */
 
-/** Chemin relatif `journal/YYYY-MM-DD.md`. */
-export function journalPathForDate(iso: string): string {
-  return `journal/${iso}.md`;
+/** Chemin relatif `<folder>/YYYY-MM-DD.md`. */
+export function journalPathForDate(iso: string, folder: string = 'journal'): string {
+  const clean = folder.trim().replace(/^\/+|\/+$/g, '') || 'journal';
+  return `${clean}/${iso}.md`;
 }
 
 /** Corps Markdown pur pour une nouvelle note de journal. */

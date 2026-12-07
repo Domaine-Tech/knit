@@ -147,36 +147,63 @@ export function parseKanbanMarkdown(content: string, fallbackTitle: string = 'Ta
     return candidate;
   };
 
+  let inFence = false;
+
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
+    const isFenceBoundary = /^```/.test(trimmed);
 
-    // Détection d'un titre de colonne : ## Nom de colonne
-    const h2Match = trimmed.match(/^##\s+(.+)$/);
-    if (h2Match) {
-      foundFirstColumn = true;
-      const colTitle = h2Match[1].trim();
-      const colId = generateColId(colTitle);
-      const color = COLUMN_ACCENT_COLORS[columns.length % COLUMN_ACCENT_COLORS.length];
+    // Détection d'un titre de colonne : ## Nom de colonne (hors bloc de code)
+    if (!inFence) {
+      const h2Match = trimmed.match(/^##\s+(.+)$/);
+      if (h2Match) {
+        foundFirstColumn = true;
+        const colTitle = h2Match[1].trim();
+        const colId = generateColId(colTitle);
+        const color = COLUMN_ACCENT_COLORS[columns.length % COLUMN_ACCENT_COLORS.length];
 
-      currentColumn = {
-        id: colId,
-        title: colTitle,
-        color,
-        cards: [],
-      };
-      columns.push(currentColumn);
-      continue;
+        currentColumn = {
+          id: colId,
+          title: colTitle,
+          color,
+          cards: [],
+          extraLines: [],
+        };
+        columns.push(currentColumn);
+        continue;
+      }
     }
 
     if (!foundFirstColumn) {
+      if (isFenceBoundary) inFence = !inFence;
       preambleLines.push(rawLine);
       continue;
     }
 
-    // Détection d'une carte dans la colonne courante
     if (currentColumn) {
+      if (isFenceBoundary) {
+        inFence = !inFence;
+        currentColumn.extraLines = currentColumn.extraLines || [];
+        currentColumn.extraLines.push(rawLine);
+        continue;
+      }
+
+      if (inFence) {
+        currentColumn.extraLines = currentColumn.extraLines || [];
+        currentColumn.extraLines.push(rawLine);
+        continue;
+      }
+
+      const isIndented = /^(?: {2,}|\t)/.test(rawLine);
+      const lastCard = currentColumn.cards[currentColumn.cards.length - 1];
+      if (isIndented && lastCard && trimmed.length > 0) {
+        lastCard.subLines = lastCard.subLines || [];
+        lastCard.subLines.push(rawLine);
+        continue;
+      }
+
       // Format 1 : - [ ] Tâche ou - [x] Tâche ou - [/] etc. (7 statuts)
-      const checkMatch = trimmed.match(/^-\s*\[([ xX/?!>-])\]\s*(.*)$/);
+      const checkMatch = !isIndented ? trimmed.match(/^-\s*\[([ xX/?!>-])\]\s*(.*)$/) : null;
       if (checkMatch) {
         const status = normalizeTaskStatus(checkMatch[1]);
         const completed = status === 'x';
@@ -195,8 +222,8 @@ export function parseKanbanMarkdown(content: string, fallbackTitle: string = 'Ta
         continue;
       }
 
-      // Format 2 : Simple puce - Tâche ou * Tâche
-      const bulletMatch = trimmed.match(/^[-*]\s+(.*)$/);
+      // Format 2 : Simple puce - Tâche ou * Tâche (niveau 1 uniquement)
+      const bulletMatch = !isIndented ? trimmed.match(/^[-*]\s+(.*)$/) : null;
       if (bulletMatch) {
         const cardTitle = bulletMatch[1].trim() || 'Sans titre';
         const priorityMatch = cardTitle.match(/!(p[1-3])\b/i);
@@ -211,6 +238,12 @@ export function parseKanbanMarkdown(content: string, fallbackTitle: string = 'Ta
           rawText: rawLine,
         });
         continue;
+      }
+
+      // Préservation des lignes libres (paragraphes, ###, callouts)
+      if (trimmed.length > 0) {
+        currentColumn.extraLines = currentColumn.extraLines || [];
+        currentColumn.extraLines.push(rawLine);
       }
     }
   }
@@ -267,8 +300,8 @@ export function serializeKanbanMarkdown(board: KanbanBoard): string {
   if (!fm) {
     output += `---\ntype: kanban\ntitle: "${board.title || 'Tableau Kanban'}"\n---\n\n`;
   } else {
-    // S'assurer que `type: kanban` est présent
-    if (!fm.includes('type: kanban') && !fm.includes('kanban: true') && !fm.includes('kanban-plugin:')) {
+    // S'assurer qu'un `type:` est présent sans écraser un frontmatter existant (ex: `type: table`)
+    if (!/^type\s*:/m.test(fm) && !fm.includes('kanban: true') && !fm.includes('kanban-plugin:')) {
       fm = fm.replace(/^---\r?\n/, '---\ntype: kanban\n');
     }
     output += `${fm}\n\n`;
@@ -281,12 +314,20 @@ export function serializeKanbanMarkdown(board: KanbanBoard): string {
     output += `# ${board.title}\n\n`;
   }
 
-  // 3. Colonnes et Cartes
+  // 3. Colonnes, Cartes (avec sous-lignes) et Contenu libre préservé
   for (const col of board.columns) {
     output += `## ${col.title}\n\n`;
     for (const card of col.cards) {
       const mark = card.status || (card.completed ? 'x' : ' ');
       output += `- [${mark}] ${card.title.trim()}\n`;
+      if (card.subLines && card.subLines.length > 0) {
+        for (const sub of card.subLines) {
+          output += `${sub}\n`;
+        }
+      }
+    }
+    if (col.extraLines && col.extraLines.length > 0) {
+      output += `\n${col.extraLines.join('\n')}\n`;
     }
     output += '\n';
   }

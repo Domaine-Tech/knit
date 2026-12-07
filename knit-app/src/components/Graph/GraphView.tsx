@@ -272,7 +272,7 @@ export const GraphView: React.FC<GraphViewProps> = ({ centerPath, onOpenFile, on
       <div
         onMouseDown={handleHeightResizeStart}
         onDoubleClick={resetHeight}
-        title="Glisser pour redimensionner la hauteur du graphe (Double-clic pour 400px)"
+        data-tooltip="Glisser pour redimensionner la hauteur du graphe (Double-clic pour 400px)"
         style={{
           position: 'relative',
           height: 1,

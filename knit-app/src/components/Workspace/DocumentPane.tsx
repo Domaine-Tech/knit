@@ -152,7 +152,7 @@ export const DocumentPane: React.FC<DocumentPaneProps> = ({
       fallbackTitle={`Erreur lors de l'affichage de ${tab.title}`}
     >
       <DocTypeViewRouter
-        key={`${tab.id}-${tab.docType}-${tab.viewMode}-g${groupId}-ro${readOnly ? 1 : 0}`}
+        key={`${tab.id}-${tab.docType}-${tab.viewMode}-g${groupId}`}
         path={tab.path}
         content={tab.content}
         docType={tab.docType}

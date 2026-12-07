@@ -26,12 +26,21 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [filesVersion, setFilesVersion] = useState(0);
   const hoverPreview = useDelayedHoverPreview(180);
+
+  useEffect(() => {
+    return vaultStore.subscribe(() => {
+      setFilesVersion((v) => v + 1);
+    });
+  }, []);
 
   // Aplatit l'arborescence des fichiers pour la recherche rapide via treeUtils
   const allFiles = useMemo(() => {
+    void filesVersion;
+    void isOpen;
     return flattenFileNodes(vaultStore.files);
-  }, []);
+  }, [filesVersion, isOpen]);
 
   const matchingFiles = useMemo(() => {
     if (!query.trim()) return allFiles.slice(0, 15);
@@ -63,13 +72,16 @@ export const QuickSwitcherModal: React.FC<QuickSwitcherModalProps> = ({
     onClose();
   }, [hoverPreview, onClose]);
 
-  const handleSelectCurrent = useCallback(() => {
-    const target = matchingFiles[selectedIndex];
-    if (target) {
-      onSelectFile(target.path, false);
-      handleClose();
-    }
-  }, [matchingFiles, selectedIndex, onSelectFile, handleClose]);
+  const handleSelectCurrent = useCallback(
+    (opts?: { inNewTab?: boolean }) => {
+      const target = matchingFiles[selectedIndex];
+      if (target) {
+        onSelectFile(target.path, Boolean(opts?.inNewTab));
+        handleClose();
+      }
+    },
+    [matchingFiles, selectedIndex, onSelectFile, handleClose]
+  );
 
   return (
     <BaseSearchModal

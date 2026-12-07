@@ -20,9 +20,9 @@
 }
 
 .cm-line.knit-debug-line-error {
-  outline: 1.5px dashed #EF4444 !important;
+  outline: 1.5px dashed var(--knit-danger) !important;
   outline-offset: -1px;
-  background-color: rgba(239, 68, 68, 0.08) !important;
+  background-color: var(--knit-danger-soft) !important;
 }
 
 .cm-line.knit-debug-line-ok {
@@ -31,10 +31,10 @@
 }
 
 .cm-gutterElement.knit-debug-gutter-error {
-  background-color: rgba(239, 68, 68, 0.25) !important;
-  color: #EF4444 !important;
+  background-color: var(--knit-danger-soft) !important;
+  color: var(--knit-danger) !important;
   font-weight: 700 !important;
-  outline: 1px solid #EF4444 !important;
+  outline: 1px solid var(--knit-danger) !important;
 }
 
 .cm-gutterElement.knit-debug-gutter-ok {
@@ -71,15 +71,15 @@
 }
 
 .knit-debug-badge-ok {
-  color: #10B981;
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: var(--knit-success);
+  background: var(--knit-success-soft);
+  border: 1px solid var(--knit-success);
 }
 
 .knit-debug-badge-error {
   color: #FFFFFF;
-  background: #EF4444;
-  border: 1px solid #B91C1C;
+  background: var(--knit-danger);
+  border: 1px solid var(--knit-danger);
   font-weight: 700;
   animation: knitDebugPulse 1.4s infinite ease-in-out;
 }
@@ -95,9 +95,9 @@
   padding: 3px 8px;
   margin-bottom: 6px;
   border-radius: var(--knit-radius-xs, 4px);
-  background: rgba(59, 130, 246, 0.12);
-  color: #60A5FA;
-  border: 1px dashed rgba(59, 130, 246, 0.4);
+  background: var(--knit-info-soft);
+  color: var(--knit-info);
+  border: 1px dashed var(--knit-info);
   user-select: none;
   pointer-events: none;
 }
@@ -127,8 +127,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 6px 16px;
-  background: rgba(0, 0, 0, 0.2);
-  border-bottom: 1px solid var(--knit-border-subtle, rgba(255, 255, 255, 0.08));
+  background: var(--knit-bg);
+  border-bottom: 1px solid var(--knit-border-subtle);
 }
 
 .knit-debug-hud-title {
@@ -150,15 +150,15 @@
 }
 
 .knit-debug-hud-badge.is-ok {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10B981;
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background: var(--knit-success-soft);
+  color: var(--knit-success);
+  border: 1px solid var(--knit-success);
 }
 
 .knit-debug-hud-badge.is-error {
-  background: rgba(239, 68, 68, 0.2);
-  color: #EF4444;
-  border: 1px solid rgba(239, 68, 68, 0.4);
+  background: var(--knit-danger-soft);
+  color: var(--knit-danger);
+  border: 1px solid var(--knit-danger);
 }
 
 .knit-debug-hud-actions {
@@ -214,8 +214,8 @@
 }
 
 .knit-debug-table tr.has-error {
-  background: rgba(239, 68, 68, 0.12);
-  color: #EF4444;
+  background: var(--knit-danger-soft);
+  color: var(--knit-danger);
   font-weight: 700;
 }
 
@@ -253,9 +253,9 @@
   font-size: 9px;
   font-family: var(--knit-font-mono, monospace);
   font-weight: 600;
-  color: #60A5FA;
-  background: rgba(59, 130, 246, 0.12);
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  color: var(--knit-info);
+  background: var(--knit-info-soft);
+  border: 1px solid var(--knit-info);
   padding: 1px 4px;
   border-radius: var(--knit-radius-xs, 4px);
   user-select: none;

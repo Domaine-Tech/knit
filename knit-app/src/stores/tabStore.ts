@@ -105,6 +105,47 @@ class TabStore {
     this.notify();
   }
 
+  public toggleSplitDirection() {
+    this.splitDirection = this.splitDirection === 'vertical' ? 'horizontal' : 'vertical';
+    this.notify();
+  }
+
+  public moveTabToGroup(tabId: string, fromGroup: 1 | 2, toGroup: 1 | 2) {
+    if (fromGroup === toGroup) return;
+    const sourceList = fromGroup === 2 ? this.group2Tabs : this.tabs;
+    const targetList = toGroup === 2 ? this.group2Tabs : this.tabs;
+    const index = sourceList.findIndex((t) => t.id === tabId);
+    if (index === -1) return;
+
+    const [moved] = sourceList.splice(index, 1);
+    const existingTargetIndex = targetList.findIndex((t) => t.id === tabId);
+    if (existingTargetIndex === -1) {
+      targetList.push(moved);
+    }
+
+    if (fromGroup === 2) {
+      if (this.activeGroup2TabId === tabId) {
+        this.activeGroup2TabId = sourceList.length > 0 ? sourceList[Math.max(0, index - 1)].id : null;
+      }
+      if (sourceList.length === 0) {
+        this.isSplit = false;
+      }
+    } else if (this.activeTabId === tabId) {
+      this.activeTabId = sourceList.length > 0 ? sourceList[Math.max(0, index - 1)].id : null;
+    }
+
+    if (toGroup === 2) {
+      this.isSplit = true;
+      this.activeGroup2TabId = tabId;
+      this.activeGroupId = 2;
+    } else {
+      this.activeTabId = tabId;
+      this.activeGroupId = 1;
+    }
+
+    this.notify();
+  }
+
   public openTab(
     path: string,
     preview: boolean = false,
@@ -428,10 +469,16 @@ class TabStore {
 
   public updateContent(id: string, content: string) {
     let changed = false;
+    let shouldNotify = false;
+    let updatedPath: string | null = null;
     // Mise à jour synchronisée dans les deux groupes
     const all = [...this.tabs, ...this.group2Tabs];
     for (const tab of all) {
       if (tab.id === id && tab.content !== content) {
+        const wasDirty = tab.isDirty;
+        const wasPreview = tab.isPreview;
+        const prevDocType = tab.docType;
+
         tab.content = content;
         tab.isDirty = true;
         if (tab.isPreview) {
@@ -442,9 +489,20 @@ class TabStore {
           tab.docType = newDocType;
         }
         changed = true;
+        updatedPath = tab.path;
+        if (!wasDirty || wasPreview || newDocType !== prevDocType) {
+          shouldNotify = true;
+        }
       }
     }
-    if (changed) {
+    if (changed && !shouldNotify && this.isSplit && updatedPath) {
+      const inG1 = this.tabs.some((t) => t.path === updatedPath);
+      const inG2 = this.group2Tabs.some((t) => t.path === updatedPath);
+      if (inG1 && inG2) {
+        shouldNotify = true;
+      }
+    }
+    if (shouldNotify) {
       this.notify();
     }
   }

@@ -241,6 +241,22 @@
 
 ---
 
+## Post-v1.2.0 — Harnais IA de Coffre
+
+### US-B-125 : Harnais IA moderne, auto-installé, versionné et personnalisable
+- **En tant que** créateur ou utilisateur d'un coffre Knit, **je veux** un harnais IA moderne auto-installé (s'il est absent), mis à jour avec les versions de Knit et personnalisable sans perte, **afin de** guider les agents IA externes tout en gardant mes conventions d'équipe.
+- **Critères d'acceptation** :
+  - **Given** un coffre sans harnais (hors coquille de join P2P et hors opt-out), **When** le coffre est créé ou ouvert, **Then** le harnais modulaire (`AGENTS.md`, `KNIT.md`, `.agents/rules/`, `.agents/skills/`, shims IDE, `.aiignore`, `.knit/harness.json`) est installé.
+  - **Given** une nouvelle version de Knit ou des templates, **When** un coffre avec `auto_update: true` est ouvert, **Then** les blocs/fichiers gérés non modifiés sont mis à jour tandis que les ajouts hors marqueurs et fichiers personnalisés sont préservés.
+  - **Given** les Paramètres -> Harnais IA, **When** l'utilisateur inspecte, bascule l'auto-update ou réinitialise un fichier, **Then** une sauvegarde `.knit/harness-backups/` est créée avant réinitialisation et `user-custom.md` / `AI_MEMORY.md` ne sont jamais écrasés.
+- **Impact B-043 / Versions** : Oui — `demo_vault/`, `knit-core/src/vault/harness/`, `init_templates.rs`.
+
+| # | Tâche | Priorité | Statut | Sprint |
+|---|---|---|---|---|
+| B-125 | Harnais IA moderne de coffre : moteur `harness/`, auto-install, sync versionnée `.knit/harness.json`, blocs gérés, UI Paramètres | 🔴 | ✅ | Post-v1.2.0 |
+
+---
+
 ## Backlog non planifié (post-v1.0.0)
 
 > Idées et fonctionnalités à planifier dans de futures versions.

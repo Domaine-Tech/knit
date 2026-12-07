@@ -118,11 +118,11 @@ export const NetworkPeersList: React.FC<NetworkPeersListProps> = ({
                       style={{
                         fontSize: 9,
                         padding: '1px 5px',
-                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                        color: '#10B981',
+                        backgroundColor: 'var(--knit-success-soft)',
+                        color: 'var(--knit-success)',
                         borderRadius: 'var(--knit-radius-xs)',
                         fontWeight: 600,
-                        border: '1px solid rgba(16, 185, 129, 0.3)',
+                        border: '1px solid var(--knit-success)',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 3,
@@ -157,7 +157,7 @@ export const NetworkPeersList: React.FC<NetworkPeersListProps> = ({
                     backgroundColor: 'var(--knit-surface)',
                     border: '1px solid var(--knit-border)',
                     borderRadius: 'var(--knit-radius-xs)',
-                    color: peer.latency_ms < 50 ? '#10B981' : 'var(--knit-text-secondary)',
+                    color: peer.latency_ms < 50 ? 'var(--knit-success)' : 'var(--knit-text-secondary)',
                     fontWeight: 600,
                   }}
                 >
@@ -169,7 +169,7 @@ export const NetworkPeersList: React.FC<NetworkPeersListProps> = ({
                   width: 8,
                   height: 8,
                   borderRadius: '50%',
-                  backgroundColor: '#10B981',
+                  backgroundColor: 'var(--knit-success)',
                 }}
                 data-tooltip="Connecté via QUIC Iroh"
               />

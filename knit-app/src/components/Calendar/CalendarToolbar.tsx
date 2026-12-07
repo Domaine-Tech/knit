@@ -14,6 +14,7 @@ import { priorityAccentColor } from '../../utils';
 export interface CalendarToolbarProps {
   isModal: boolean;
   compactChrome: boolean;
+  readOnly?: boolean;
   folderScope: string;
   scopeMode: CalendarScopeMode;
   setScopeMode: (mode: CalendarScopeMode) => void;
@@ -41,6 +42,7 @@ export interface CalendarToolbarProps {
 export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
   isModal,
   compactChrome,
+  readOnly = false,
   folderScope,
   scopeMode,
   setScopeMode,
@@ -161,16 +163,18 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
         ))}
       </div>
 
-      <button
-        type="button"
-        className="knit-btn knit-btn-primary"
-        onClick={() => onQuickAdd(todayIso)}
-        style={{ fontSize: 11, padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 4 }}
-        data-tooltip="Ajouter une tâche ou un événement à l'agenda"
-      >
-        <DuotoneIcon name="plus" size={12} />
-        <span>Ajouter</span>
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          className="knit-btn knit-btn-primary"
+          onClick={() => onQuickAdd(todayIso)}
+          style={{ fontSize: 11, padding: '3px 10px', display: 'flex', alignItems: 'center', gap: 4 }}
+          data-tooltip="Ajouter une tâche ou un événement à l'agenda"
+        >
+          <DuotoneIcon name="plus" size={12} />
+          <span>Ajouter</span>
+        </button>
+      )}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
         <button
@@ -217,6 +221,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
     </div>
 
     <div
+      className={compactChrome ? 'knit-hover-chrome-hide' : undefined}
       style={{
         display: 'flex',
         alignItems: 'center',

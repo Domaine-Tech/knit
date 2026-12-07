@@ -10,7 +10,8 @@ const outPath = path.join(root, 'docs', 'CODEBASE_MAP.md');
 /** @type {Array<[string, string, string]>} */
 const MODULES = [
   ['knit-core/src', 'Bibliothèque Rust cœur : erreurs typées et réexports publics.', 'lib.rs, error.rs'],
-  ['knit-core/src/vault', 'Cycle de vie coffre, identité Ed25519, snapshots CRDT, assets, init kit IA.', 'mod.rs, init.rs, init_templates.rs, walk.rs, config.rs, identity.rs, snapshot.rs'],
+  ['knit-core/src/vault', 'Cycle de vie coffre, identité Ed25519, snapshots CRDT, assets, harnais IA v2.', 'mod.rs, init.rs, init_templates.rs, walk.rs, config.rs, identity.rs, snapshot.rs'],
+  ['knit-core/src/vault/harness', 'Harnais IA coffre versionné : blocs gérés, sync non destructive, migration v1->v2.', 'mod.rs, sync.rs, inspect.rs, managed.rs, templates.rs, templates_specs.rs'],
   ['knit-core/src/vault/tree', 'Opérations FS sécurisées, anti path-traversal, renommage et corbeille.', 'mod.rs, fs_ops.rs, path.rs, rename.rs, trash.rs'],
   ['knit-core/src/watcher', 'Surveillance FS notify avec triple garde anti-boucle WriteGuard (XXH3 + 100ms).', 'mod.rs, guard.rs, service.rs'],
   ['knit-core/src/markdown', 'Indexation coffre, parsing YAML frontmatter, tâches B-054, liens, tags, recherche.', 'mod.rs, vault_index.rs, frontmatter.rs, tasks.rs, calendar.rs, search.rs'],

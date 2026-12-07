@@ -104,10 +104,11 @@ export const CalendarWeekView: React.FC<CalendarWeekViewProps> = ({
             </span>
             <button
               type="button"
-              className="knit-btn"
+              className="knit-btn knit-btn-ghost"
               onClick={() => onQuickAdd(d.iso)}
-              style={{ padding: '1px 4px', fontSize: 11, background: 'transparent', border: 'none' }}
-              title="Ajouter un événement"
+              style={{ padding: '1px 6px', height: 20, fontSize: 11 }}
+              data-tooltip="Ajouter un événement"
+              aria-label="Ajouter un événement"
             >
               +
             </button>

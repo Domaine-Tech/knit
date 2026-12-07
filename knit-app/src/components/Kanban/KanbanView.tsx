@@ -4,6 +4,7 @@ import { copyDebugJson, copyTextWithToast, dumpDebugConsole, slugify } from '../
 import { COLUMN_ACCENT_COLORS } from '../../theme/theme';
 import type { KanbanBoard, KanbanColumn as KanbanColumnModel, KanbanCard as KanbanCardModel } from '../../types';
 import { toast } from '../../stores/toastStore';
+import { dialog } from '../../stores/dialogStore';
 import { KanbanDebugHUD } from './KanbanDebugHUD';
 import { KanbanToolbar } from './KanbanToolbar';
 import { KanbanColumn } from './KanbanColumn';
@@ -115,13 +116,19 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
 
   const handleDeleteColumn = (columnId: string, columnTitle: string, cardCount: number) => {
     if (readOnly) return;
-    if (cardCount > 0) {
-      if (!window.confirm(`Supprimer la colonne "${columnTitle}" et ses ${cardCount} tâche(s) ?`)) {
-        return;
+    void (async () => {
+      if (cardCount > 0) {
+        const ok = await dialog.confirm({
+          title: 'Supprimer la colonne',
+          message: `Supprimer la colonne « ${columnTitle} » et ses ${cardCount} tâche(s) ?`,
+          confirmLabel: 'Supprimer',
+          danger: true,
+        });
+        if (!ok) return;
       }
-    }
-    persistBoard({ ...board, columns: board.columns.filter((c) => c.id !== columnId) });
-    toast.success('Colonne supprimée', columnTitle);
+      persistBoard({ ...board, columns: board.columns.filter((c) => c.id !== columnId) });
+      toast.success('Colonne supprimée', columnTitle);
+    })();
   };
 
   const handleMoveColumn = (index: number, direction: 'left' | 'right') => {

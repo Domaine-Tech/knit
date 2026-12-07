@@ -24,6 +24,7 @@ export const GlobalAgendaModal: React.FC<GlobalAgendaModalProps> = ({
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.querySelector('[data-knit-nested-modal="true"]')) return;
         e.preventDefault();
         onClose();
       }
@@ -42,7 +43,7 @@ export const GlobalAgendaModal: React.FC<GlobalAgendaModalProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 1000,
+        zIndex: 'var(--knit-z-modal)',
         display: 'flex',
         alignItems: 'stretch',
         justifyContent: 'center',
@@ -65,7 +66,7 @@ export const GlobalAgendaModal: React.FC<GlobalAgendaModalProps> = ({
           background: 'var(--knit-bg)',
           border: '1px solid var(--knit-border)',
           borderRadius: 'var(--knit-radius-md)',
-          boxShadow: '0 16px 48px rgba(0, 0, 0, 0.35)',
+          boxShadow: 'var(--knit-shadow-lg)',
           overflow: 'hidden',
           minHeight: 0,
           minWidth: 0,
@@ -88,11 +89,11 @@ export const GlobalAgendaModal: React.FC<GlobalAgendaModalProps> = ({
           </span>
           <button
             type="button"
-            className="knit-btn"
+            className="knit-btn knit-btn-icon"
             onClick={onClose}
+            aria-label="Fermer l'agenda"
             data-tooltip="Fermer l'agenda"
             data-shortcut="Esc"
-            style={{ padding: 4 }}
           >
             <DuotoneIcon name="x" size={14} />
           </button>

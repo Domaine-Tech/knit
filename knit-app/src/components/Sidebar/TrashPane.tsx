@@ -92,6 +92,7 @@ export const TrashPane: React.FC = () => {
           type="button"
           className="knit-btn"
           data-tooltip="Vider la corbeille"
+          aria-label="Vider la corbeille"
           onClick={() => void handleEmpty()}
         >
           <DuotoneIcon name="trash" size={13} />
@@ -105,7 +106,7 @@ export const TrashPane: React.FC = () => {
         )}
         {!loading && items.length === 0 && (
           <div style={{ padding: 12, fontSize: 12, color: 'var(--knit-text-muted)' }}>
-            Aucun élément dans `.knit/trash/`
+            Aucun élément dans <code style={{ fontFamily: 'var(--knit-font-mono)' }}>.knit/trash/</code>
           </div>
         )}
         {items.map((item) => (

@@ -322,6 +322,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       <CalendarToolbar
         isModal={isModal}
         compactChrome={compactChrome}
+        readOnly={readOnly}
         folderScope={folderScope}
         scopeMode={scopeMode}
         setScopeMode={setScopeMode}

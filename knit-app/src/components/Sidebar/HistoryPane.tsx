@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import diff from 'fast-diff';
 import { DuotoneIcon } from '../Icons/DuotoneIcon';
 import { contextMenu } from '../../stores/contextMenuStore';
 import { crdtManager } from '../../crdt';
 import { tabStore } from '../../stores/tabStore';
 import { toast } from '../../stores/toastStore';
+import { dialog } from '../../stores/dialogStore';
 import type { DocSnapshot } from '../../types';
 
 export const HistoryPane: React.FC = () => {
@@ -12,13 +13,19 @@ export const HistoryPane: React.FC = () => {
   const [snapshots, setSnapshots] = useState<DocSnapshot[]>([]);
   const [selected, setSelected] = useState<DocSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
+  const lastPathRef = useRef<string | null | undefined>(undefined);
 
-  const refresh = useCallback(async () => {
+  const getActiveDocPath = () => {
     const active =
       tabStore.activeGroupId === 2 && tabStore.isSplit
         ? tabStore.group2Tabs.find((t) => t.id === tabStore.activeGroup2TabId)
         : tabStore.tabs.find((t) => t.id === tabStore.activeTabId);
-    const docPath = active?.path ?? null;
+    return active?.path ?? null;
+  };
+
+  const refresh = useCallback(async () => {
+    const docPath = getActiveDocPath();
+    lastPathRef.current = docPath;
     setPath(docPath);
     if (!docPath) {
       setSnapshots([]);
@@ -37,7 +44,10 @@ export const HistoryPane: React.FC = () => {
   useEffect(() => {
     void refresh();
     return tabStore.subscribe(() => {
-      void refresh();
+      const docPath = getActiveDocPath();
+      if (docPath !== lastPathRef.current) {
+        void refresh();
+      }
     });
   }, [refresh]);
 
@@ -66,6 +76,13 @@ export const HistoryPane: React.FC = () => {
 
   const restore = async (snap: DocSnapshot) => {
     if (!path || !snap.yjs_snapshot_base64) return;
+    const confirmed = await dialog.confirm({
+      title: 'Restaurer cette version',
+      message: `Remplacer le contenu actuel de « ${path} » par le snapshot ${snap.snapshot_id.slice(0, 12)}… ?`,
+      confirmLabel: 'Restaurer',
+      danger: true,
+    });
+    if (!confirmed) return;
     try {
       crdtManager.restoreDocFromSnapshot(path, snap.yjs_snapshot_base64);
       toast.success('Version restaurée', snap.snapshot_id);
@@ -74,6 +91,32 @@ export const HistoryPane: React.FC = () => {
       toast.error(String(e));
     }
   };
+
+  const handleManualSnapshot = async () => {
+    if (!path) return;
+    try {
+      await crdtManager.createManualSnapshot(path);
+      toast.success('Snapshot créé', path);
+      await refresh();
+    } catch (e: unknown) {
+      toast.error(String(e));
+    }
+  };
+
+  const diffLines = useMemo(() => {
+    const out: { kind: -1 | 0 | 1; lineNum: number; text: string }[] = [];
+    let lineNo = 1;
+    for (const [kind, chunk] of diffParts) {
+      const split = chunk.split('\n');
+      for (let i = 0; i < split.length; i++) {
+        const line = split[i];
+        if (i === split.length - 1 && line === '' && split.length > 1) continue;
+        out.push({ kind: kind as -1 | 0 | 1, lineNum: lineNo, text: line });
+        if (kind !== -1) lineNo++;
+      }
+    }
+    return out;
+  }, [diffParts]);
 
   return (
     <div
@@ -98,7 +141,20 @@ export const HistoryPane: React.FC = () => {
           fontWeight: 600,
         }}
       >
-        Historique
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+          <span>Historique</span>
+          {path && (
+            <button
+              type="button"
+              className="knit-btn"
+              onClick={() => void handleManualSnapshot()}
+              data-tooltip="Créer un snapshot maintenant"
+              style={{ height: 22, padding: '0 8px', fontSize: 11 }}
+            >
+              + Snapshot
+            </button>
+          )}
+        </div>
         {path && (
           <div
             style={{
@@ -195,35 +251,36 @@ export const HistoryPane: React.FC = () => {
             >
               Restaurer cette version
             </button>
-            <div style={{ whiteSpace: 'pre-wrap' }}>
-              {diffParts.map((part, i) => {
-                const [kind, text] = part;
-                if (kind === 0) {
-                  return <span key={i}>{text}</span>;
-                }
-                if (kind === 1) {
-                  return (
-                    <span
-                      key={i}
-                      style={{ background: 'hsla(140, 50%, 40%, 0.25)', color: 'inherit' }}
-                    >
-                      {text}
-                    </span>
-                  );
-                }
-                return (
-                  <span
-                    key={i}
-                    style={{
-                      background: 'hsla(0, 60%, 45%, 0.22)',
-                      textDecoration: 'line-through',
-                      color: 'inherit',
-                    }}
-                  >
-                    {text}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              {diffLines.map((row, i) => (
+                <div
+                  key={i}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 8,
+                    padding: '1px 4px',
+                    borderRadius: 2,
+                    background:
+                      row.kind === 1
+                        ? 'hsla(140, 50%, 40%, 0.2)'
+                        : row.kind === -1
+                          ? 'hsla(0, 60%, 45%, 0.18)'
+                          : 'transparent',
+                    textDecoration: row.kind === -1 ? 'line-through' : 'none',
+                  }}
+                >
+                  <span style={{ color: 'var(--knit-text-muted)', minWidth: 26, textAlign: 'right', userSelect: 'none' }}>
+                    {row.lineNum}
                   </span>
-                );
-              })}
+                  <span style={{ width: 10, userSelect: 'none', opacity: 0.75 }}>
+                    {row.kind === 1 ? '+' : row.kind === -1 ? '−' : ' '}
+                  </span>
+                  <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', flex: 1 }}>
+                    {row.text || ' '}
+                  </span>
+                </div>
+              ))}
             </div>
           </>
         ) : (

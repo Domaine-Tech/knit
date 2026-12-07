@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Tab } from '../../types';
 import { tabStore } from '../../stores/tabStore';
 import { vaultStore } from '../../stores/vaultStore';
+import { networkStore } from '../../stores/networkStore';
 import { contextMenu } from '../../stores/contextMenuStore';
 import { DuotoneIcon } from '../Icons/DuotoneIcon';
 import { useTabStripDrag } from '../../hooks';
@@ -21,6 +22,7 @@ interface TabBarProps {
   groupId?: 1 | 2;
   isFocused?: boolean;
   isSplit?: boolean;
+  splitDirection?: 'vertical' | 'horizontal';
   onNewNote?: () => void;
   onToggleSplit?: () => void;
   onCloseSplit?: () => void;
@@ -32,6 +34,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   groupId = 1,
   isFocused = false,
   isSplit = false,
+  splitDirection = 'vertical',
   onNewNote,
   onToggleSplit,
   onCloseSplit,
@@ -39,6 +42,11 @@ export const TabBar: React.FC<TabBarProps> = ({
   const stripRef = useRef<HTMLDivElement>(null);
   const activeTabElRef = useRef<HTMLDivElement | null>(null);
   const [overflow, setOverflow] = useState({ start: false, end: false });
+  const [, setNetworkTick] = useState(0);
+
+  useEffect(() => {
+    return networkStore.subscribe(() => setNetworkTick((n) => n + 1));
+  }, []);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
 
@@ -149,7 +157,7 @@ export const TabBar: React.FC<TabBarProps> = ({
               label: tab.viewMode === 'visual' ? 'Basculer en Code Source brut' : 'Basculer en Rendu Visuel',
               icon: 'command' as const,
               shortcut: 'Ctrl+E',
-              onClick: () => tabStore.toggleViewMode(tab.id),
+              onClick: () => tabStore.toggleViewMode(tab.id, groupId),
             },
             { id: 'div-tab-mode', divider: true },
             buildConvertDocTypeMenuItem(tab.path, tab.docType),
@@ -158,11 +166,30 @@ export const TabBar: React.FC<TabBarProps> = ({
         : []),
       {
         id: 'split-view',
-        label: 'Scinder la vue côte à côte',
+        label: isSplit ? 'Fermer la vue scindée' : 'Scinder la vue côte à côte',
         icon: 'split',
         shortcut: 'Ctrl+\\',
         onClick: () => tabStore.toggleSplit(tab.id),
       },
+      {
+        id: 'move-other-group',
+        label: groupId === 1 ? "Déplacer vers le panneau 2" : "Déplacer vers le panneau 1",
+        icon: 'arrow-right' as const,
+        onClick: () => tabStore.moveTabToGroup(tab.id, groupId, groupId === 1 ? 2 : 1),
+      },
+      ...(isSplit
+        ? [
+            {
+              id: 'toggle-split-dir',
+              label:
+                splitDirection === 'vertical'
+                  ? 'Disposition Split : Empiler horizontalement'
+                  : 'Disposition Split : Côte à côte vertical',
+              icon: 'split' as const,
+              onClick: () => tabStore.toggleSplitDirection(),
+            },
+          ]
+        : []),
       {
         id: 'pin',
         label: tab.isPinned ? "Détacher l'onglet (Non épinglé)" : "Épingler l'onglet",
@@ -175,9 +202,9 @@ export const TabBar: React.FC<TabBarProps> = ({
         tabIndex: index,
         tabsCount: tabs.length,
         onClose: () => tabStore.closeTab(tab.id, groupId),
-        onCloseOthers: () => tabStore.closeOtherTabs(tab.id),
-        onCloseToRight: () => tabStore.closeTabsToTheRight(tab.id),
-        onCloseAll: () => tabStore.closeAllTabs(),
+        onCloseOthers: () => tabStore.closeOtherTabs(tab.id, groupId),
+        onCloseToRight: () => tabStore.closeTabsToTheRight(tab.id, groupId),
+        onCloseAll: () => tabStore.closeAllTabs(groupId),
       }),
       { id: 'div-tab-1', divider: true },
       {
@@ -260,6 +287,23 @@ export const TabBar: React.FC<TabBarProps> = ({
       onContextMenu={handleBarContextMenu}
       onMouseDown={handleMouseDown}
       onClick={() => tabStore.setFocusedGroup(groupId)}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('application/knit-file')) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        }
+      }}
+      onDrop={async (e) => {
+        const droppedPath = e.dataTransfer.getData('application/knit-file');
+        if (!droppedPath) return;
+        e.preventDefault();
+        try {
+          const content = await vaultStore.readFile(droppedPath);
+          tabStore.openTab(droppedPath, false, content, true, undefined, groupId);
+        } catch {
+          tabStore.openTab(droppedPath, false, '', true, undefined, groupId);
+        }
+      }}
       onDoubleClick={(e) => {
         if (e.target === e.currentTarget && onNewNote) {
           onNewNote();
@@ -325,6 +369,36 @@ export const TabBar: React.FC<TabBarProps> = ({
               {!tab.isPinned && (
                 <span className="knit-tab-title">{tab.title}</span>
               )}
+
+              {(() => {
+                const peers = networkStore.getCollaboratorsForFile(tab.path);
+                if (peers.length === 0) return null;
+                return (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 2,
+                      marginLeft: 2,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {peers.slice(0, 3).map((peer) => (
+                      <span
+                        key={peer.peer_id}
+                        data-tooltip={`${peer.display_name} présent`}
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: '50%',
+                          backgroundColor: peer.color_hex || 'var(--knit-primary)',
+                          display: 'inline-block',
+                        }}
+                      />
+                    ))}
+                  </span>
+                );
+              })()}
 
               {!tab.isPinned && (
                 <span className="knit-tab-trailing">

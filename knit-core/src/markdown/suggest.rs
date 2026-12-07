@@ -23,6 +23,8 @@ pub struct SuggestDocItem {
 pub struct SuggestTagItem {
     pub tag: String,
     pub count: usize,
+    #[serde(default)]
+    pub files: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
