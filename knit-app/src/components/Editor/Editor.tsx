@@ -125,16 +125,25 @@ export const Editor: React.FC<EditorProps> = ({
     !isHoverPreview
   );
 
+  const [indexVersion, setIndexVersion] = useState(0);
+
+  useEffect(() => {
+    if (isHoverPreview) return;
+    return vaultStore.subscribeFrontmatterIndex(() => {
+      setIndexVersion((v) => v + 1);
+    });
+  }, [isHoverPreview]);
+
   useEffect(() => {
     knownTagsRef.current = knownTags;
   }, [knownTags]);
 
   useEffect(() => {
     if (isHoverPreview) return;
-    vaultStore.getVaultTags().then((tags) => {
+    void vaultStore.getVaultTags().then((tags) => {
       setKnownTags(tags.map((t) => t.tag));
     });
-  }, [content, isHoverPreview]);
+  }, [path, indexVersion, isHoverPreview]);
 
   useEffect(() => {
     if (isHoverPreview) return;
@@ -199,33 +208,44 @@ export const Editor: React.FC<EditorProps> = ({
 
   useEffect(() => {
     if (isHoverPreview) return;
-    vaultStore.getBacklinks(path).then((bl) => {
-      setBacklinks(bl);
-    });
-
-    const currentTitle = fileStem(path);
-    if (currentTitle.length >= 3) {
-      const allFiles = getFlatFiles(vaultStore.files);
-      const unlinked: string[] = [];
-      Promise.all(
-        allFiles
-          .filter((f) => f !== path)
-          .slice(0, 15)
-          .map(async (f) => {
-            try {
-              const fc = await vaultStore.readFile(f);
-              if (fc.includes(currentTitle) && !fc.includes(`[[${currentTitle}`)) {
-                unlinked.push(f);
-              }
-            } catch {
-              // ignore
-            }
-          })
-      ).then(() => {
-        setUnlinkedMentions(unlinked);
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void vaultStore.getBacklinks(path).then((bl) => {
+        if (!cancelled) setBacklinks(bl);
       });
-    }
-  }, [path, content, isHoverPreview]);
+
+      const currentTitle = fileStem(path);
+      if (currentTitle.length >= 3) {
+        const allFiles = getFlatFiles(vaultStore.files);
+        const unlinked: string[] = [];
+        void Promise.all(
+          allFiles
+            .filter((f) => f !== path)
+            .slice(0, 15)
+            .map(async (f) => {
+              try {
+                const cached = vaultStore.getCachedContent(f);
+                const fc = cached !== undefined ? cached : await vaultStore.readFile(f);
+                if (fc.includes(currentTitle) && !fc.includes(`[[${currentTitle}`)) {
+                  unlinked.push(f);
+                }
+              } catch {
+                // ignore
+              }
+            })
+        ).then(() => {
+          if (!cancelled) setUnlinkedMentions(unlinked);
+        });
+      } else {
+        setUnlinkedMentions([]);
+      }
+    }, 400);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [path, indexVersion, isHoverPreview]);
 
   useCodeMirrorEditor({
     editorRef,

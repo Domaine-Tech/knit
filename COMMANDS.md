@@ -4,22 +4,22 @@
 
 ---
 
-## 🚀 1. Lancement de l'Application (Watch Mode)
+## 1. Lancement de l'Application (Watch Mode)
 
-Le projet intègre un rechargement automatique à chaque modification de code :
-- **Frontend** : HMR Vite instantané (< 50ms) pour les fichiers `.tsx`, `.ts`, `.css`.
-- **Backend Rust** : Recompilation et redémarrage automatique via Tauri CLI dès qu'un fichier `.rs` est modifié.
+Le projet intègre un rechargement automatique unifié via `scripts/dev.mjs` :
+- **Frontend** : HMR Vite instantané (< 50 ms) pour les fichiers `.tsx`, `.ts`, `.css`.
+- **Backend Rust (`src-tauri` + `knit-core`)** : Recompilation et redémarrage automatique via Tauri CLI (`--additional-watch-folders knit-core`) dès qu'un fichier `.rs` est modifié (coffre démo exclu via `.taurignore`).
+- **Tests continus** : Surveillance dédiée des `.rs` et `.ts`/`.tsx` avec exécution ciblée (`dev:test`).
 
 ### Depuis la racine du projet
 
 | Commande | Environnement | Description |
 |---|---|---|
-| `.\dev.ps1` | Windows PowerShell | **(Recommandé)** Lance l'application Tauri de bureau en mode watch complet. |
-| `.\dev.ps1 -Mode web` | Windows PowerShell | Lance l'application dans le navigateur (`http://localhost:5173`) avec HMR ultra-rapide. |
-| `./dev.sh` | Linux / macOS / Git Bash | Lance l'application Tauri de bureau en mode watch complet. |
-| `./dev.sh web` | Linux / macOS / Git Bash | Lance la version Web dans le navigateur. |
-| `npm run dev` | Tout OS | Alias vers `npm --prefix knit-app run tauri dev`. |
-| `npm run dev:web` | Tout OS | Alias vers `npm --prefix knit-app run dev` (Vite Web pur). |
+| `npm run dev` | Tout OS | **(Recommandé)** Lance l'application Tauri de bureau en mode watch complet (`src-tauri` + `knit-core` + Vite HMR). |
+| `npm run dev:web` | Tout OS | Lance l'application dans le navigateur (`http://localhost:5173`) avec Vite HMR. |
+| `npm run dev:test` | Tout OS | Lance le file watcher de tests continus (`cargo test` / `test:unit`). |
+| `.\dev.ps1` | Windows PowerShell | Raccourci vers `scripts/dev.mjs` (`-Mode desktop` \| `web` \| `test`). |
+| `./dev.sh` | Linux / macOS / Git Bash | Raccourci vers `scripts/dev.mjs` (`desktop` \| `web` \| `test`). |
 
 ---
 
@@ -131,4 +131,4 @@ Testez l'application en respectant les standards universels intégrés au Sprint
 - **`.knit/`** : Dossier technique strictement **local** (clés privées, caches, snapshots CRDT). Ne JAMAIS le versionner ni le propager en P2P.
 - **`.knitshare`** : Fichier YAML partagé du coffre (nom du coffre, statuts autorisés). Doit être synchronisé.
 - **`assets/`** : Répertoire dédié aux images et pièces jointes (transférées par Iroh Blobs).
-- **`versions/BACKLOG.md`** : Source de vérité vivante pour les tâches et sprints du projet.
+- **`docs/versions/BACKLOG.md`** : Source de vérité vivante pour les tâches et sprints du projet.

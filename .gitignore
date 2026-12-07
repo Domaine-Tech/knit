@@ -42,3 +42,6 @@ Thumbs.db
 knit-updater.key
 knit-app/knit-updater.key
 knit-app/knit-updater.key.pub
+
+# === Antigravity Session State (tampon local inter-sessions) ===
+.agents/STATE.md

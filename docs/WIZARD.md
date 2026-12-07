@@ -1,6 +1,9 @@
 # 🧙 Wizard d'initialisation
 
-> Créer un coffre-fort ou rejoindre un coffre-fort existant — en 3 écrans maximum.
+> **TL;DR** : Spécification fonctionnelle et wireframes du parcours d'onboarding en <= 3 écrans (Créer un coffre / Ouvrir / Rejoindre en P2P).
+> Correspond au code de `knit-app/src/components/Wizard/` et à l'initialisation Rust `knit-core/src/vault/init.rs` (génération du kit IA coffre).
+> Ne lire que lors d'une modification du parcours d'accueil, des invitations ticket Iroh ou de `init_vault`.
+> Pour la règle de synchronisation des templates générés dans un coffre, voir `.agents/rules/release-b043.md`.
 
 ---
 

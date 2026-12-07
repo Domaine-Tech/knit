@@ -9,8 +9,9 @@ use crate::network::protocol::{
 use crate::vault::identity::{PeerIdentity, PeerProfileSummary};
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use iroh::{EndpointAddr, PublicKey};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, Mutex};
 
 impl KnitNetworkNode {
@@ -40,16 +41,21 @@ impl KnitNetworkNode {
                             .await;
                     }
                 } else if alpn == ALPN_BLOBS {
-                    // Gérer les requêtes de médias entrantes
+                    // Gérer les requêtes de médias entrantes sans bloquer le worker Tokio
                     if let Ok((mut send, mut recv)) = conn.accept_bi().await {
-                        if let Ok(BlobMessage::RequestBlob { blake3_hash, rel_path }) =
-                            read_blob_frame(&mut recv).await
+                        if let Ok(Ok(BlobMessage::RequestBlob { blake3_hash, rel_path })) =
+                            tokio::time::timeout(Duration::from_secs(10), read_blob_frame(&mut recv)).await
                         {
-                            let response =
-                                handle_blob_request(&node.vault_root, &rel_path, &blake3_hash);
-                            let _ = write_blob_frame(&mut send, &response).await;
-                            let _ = send.finish();
-                            let _ = conn.closed().await;
+                            let vault_root = node.vault_root.clone();
+                            if let Ok(response) = tokio::task::spawn_blocking(move || {
+                                handle_blob_request(&vault_root, &rel_path, &blake3_hash)
+                            })
+                            .await
+                            {
+                                let _ = write_blob_frame(&mut send, &response).await;
+                                let _ = send.finish();
+                                let _ = tokio::time::timeout(Duration::from_secs(5), conn.closed()).await;
+                            }
                         }
                     }
                 }
@@ -73,21 +79,27 @@ impl KnitNetworkNode {
         let my_summary = PeerProfileSummary::from_profile(&my_profile);
         let my_addr = self.endpoint.addr();
 
-        // Handshake
+        // Handshake (avec timeout 10s anti-blocage)
+        let handshake_timeout = Duration::from_secs(10);
         let (display_name, vault_name, peer_profile, received_addr) = if is_initiator {
             // Envoyer Handshake avec son profil enrichi (respectant share_email_p2p) et son endpoint_addr
             let handshake = KnitSyncMessage::Handshake {
                 peer_id: self.identity.peer_id.clone(),
                 display_name: self.identity.display_name.clone(),
                 vault_name: self.vault_name.clone(),
-                version: "0.2.0".to_string(),
+                version: env!("CARGO_PKG_VERSION").to_string(),
                 profile: Some(my_summary),
                 endpoint_addr: Some(my_addr),
             };
-            write_sync_frame(&mut send_stream, &handshake).await?;
+            tokio::time::timeout(handshake_timeout, write_sync_frame(&mut send_stream, &handshake))
+                .await
+                .map_err(|_| KnitError::Network("Timeout envoi Handshake".to_string()))??;
 
             // Attendre HandshakeAck
-            match read_sync_frame(&mut recv_stream).await? {
+            let ack_msg = tokio::time::timeout(handshake_timeout, read_sync_frame(&mut recv_stream))
+                .await
+                .map_err(|_| KnitError::Network("Timeout réception HandshakeAck".to_string()))??;
+            match ack_msg {
                 KnitSyncMessage::HandshakeAck {
                     peer_id: _,
                     display_name,
@@ -104,7 +116,10 @@ impl KnitNetworkNode {
             }
         } else {
             // Attendre Handshake
-            let (peer_name, peer_vault, profile, endpoint_addr) = match read_sync_frame(&mut recv_stream).await? {
+            let hs_msg = tokio::time::timeout(handshake_timeout, read_sync_frame(&mut recv_stream))
+                .await
+                .map_err(|_| KnitError::Network("Timeout réception Handshake".to_string()))??;
+            let (peer_name, peer_vault, profile, endpoint_addr) = match hs_msg {
                 KnitSyncMessage::Handshake {
                     peer_id: _,
                     display_name,
@@ -129,7 +144,9 @@ impl KnitNetworkNode {
                 profile: Some(my_summary),
                 endpoint_addr: Some(my_addr),
             };
-            write_sync_frame(&mut send_stream, &ack).await?;
+            tokio::time::timeout(handshake_timeout, write_sync_frame(&mut send_stream, &ack))
+                .await
+                .map_err(|_| KnitError::Network("Timeout envoi HandshakeAck".to_string()))??;
 
             (peer_name, peer_vault, profile, endpoint_addr)
         };
@@ -173,19 +190,34 @@ impl KnitNetworkNode {
         };
 
         let last_ping_sent = Arc::new(Mutex::new(None));
+        let missed_pongs = Arc::new(AtomicU32::new(0));
+        let session_id = self.next_session_id.fetch_add(1, Ordering::Relaxed);
 
         let effective_addr = initial_addr.or(received_addr);
+        {
+            let mut known = self.known_peers.write().await;
+            if let Some(addr) = effective_addr.clone() {
+                known.insert(remote_id, addr);
+            } else {
+                known.entry(remote_id).or_insert_with(|| EndpointAddr::new(remote_id));
+            }
+        }
 
         let session = PeerSession {
+            session_id,
+            conn: conn.clone(),
             info: peer_info.clone(),
             endpoint_addr: effective_addr,
             send_tx,
             last_ping_sent: last_ping_sent.clone(),
+            missed_pongs: missed_pongs.clone(),
         };
 
         {
             let mut lock = self.active_peers.write().await;
-            lock.insert(remote_id, session);
+            if let Some(old) = lock.insert(remote_id, session) {
+                old.conn.close(0u32.into(), b"replaced");
+            }
         }
 
         let _ = self
@@ -216,9 +248,11 @@ impl KnitNetworkNode {
         }
 
         // Tâche d'écriture sur le stream QUIC
+        let write_conn = conn.clone();
         tokio::spawn(async move {
             while let Some(msg) = send_rx.recv().await {
                 if write_sync_frame(&mut send_stream, &msg).await.is_err() {
+                    write_conn.close(1u32.into(), b"write_error");
                     break;
                 }
             }
@@ -227,6 +261,7 @@ impl KnitNetworkNode {
         // Tâche de lecture depuis le stream QUIC
         let node = self.clone();
         let read_peer_id = remote_peer_id.clone();
+        let read_missed_pongs = missed_pongs.clone();
         tokio::spawn(async move {
             while let Ok(msg) = read_sync_frame(&mut recv_stream).await {
                 match msg {
@@ -239,11 +274,6 @@ impl KnitNetworkNode {
                     }
                     KnitSyncMessage::SyncStep2 { doc_id, update } => {
                         let _ = node.events_tx.send(RemoteNetworkEvent::SyncResponseReceived {
-                            doc_id: doc_id.clone(),
-                            update: update.clone(),
-                            from_peer: read_peer_id.clone(),
-                        });
-                        let _ = node.events_tx.send(RemoteNetworkEvent::YjsUpdate {
                             doc_id,
                             update,
                             from_peer: read_peer_id.clone(),
@@ -253,13 +283,15 @@ impl KnitNetworkNode {
                         {
                             let mut peers_lock = node.active_peers.write().await;
                             if let Some(sess) = peers_lock.get_mut(&remote_id) {
-                                sess.info.display_name = profile.display_name.clone();
-                                sess.info.first_name = Some(profile.first_name.clone());
-                                sess.info.last_name = Some(profile.last_name.clone());
-                                sess.info.email = profile.email.clone();
-                                sess.info.role = Some(profile.role.clone());
-                                sess.info.status_message = Some(profile.status_message.clone());
-                                sess.info.avatar = Some(profile.avatar.clone());
+                                if sess.session_id == session_id {
+                                    sess.info.display_name = profile.display_name.clone();
+                                    sess.info.first_name = Some(profile.first_name.clone());
+                                    sess.info.last_name = Some(profile.last_name.clone());
+                                    sess.info.email = profile.email.clone();
+                                    sess.info.role = Some(profile.role.clone());
+                                    sess.info.status_message = Some(profile.status_message.clone());
+                                    sess.info.avatar = Some(profile.avatar.clone());
+                                }
                             }
                         }
                         let _ = node.events_tx.send(RemoteNetworkEvent::ProfileUpdated {
@@ -282,13 +314,19 @@ impl KnitNetworkNode {
                         });
                     }
                     KnitSyncMessage::Ping { timestamp_ms } => {
-                        // Répondre avec un Pong
-                        let lock = node.active_peers.read().await;
-                        if let Some(sess) = lock.get(&remote_id) {
-                            let _ = sess.send_tx.send(KnitSyncMessage::Pong { timestamp_ms }).await;
+                        // Cloner send_tx hors du lock (zéro .await sous verrou)
+                        let tx_opt = {
+                            let lock = node.active_peers.read().await;
+                            lock.get(&remote_id)
+                                .filter(|s| s.session_id == session_id)
+                                .map(|s| s.send_tx.clone())
+                        };
+                        if let Some(tx) = tx_opt {
+                            let _ = tx.try_send(KnitSyncMessage::Pong { timestamp_ms });
                         }
                     }
                     KnitSyncMessage::Pong { timestamp_ms: _ } => {
+                        read_missed_pongs.store(0, Ordering::Relaxed);
                         let mut ping_lock = last_ping_sent.lock().await;
                         if let Some(sent_time) = *ping_lock {
                             let elapsed = sent_time.elapsed().as_millis() as u64;
@@ -296,7 +334,9 @@ impl KnitNetworkNode {
 
                             let mut peers_lock = node.active_peers.write().await;
                             if let Some(sess) = peers_lock.get_mut(&remote_id) {
-                                sess.info.latency_ms = Some(elapsed);
+                                if sess.session_id == session_id {
+                                    sess.info.latency_ms = Some(elapsed);
+                                }
                             }
                         }
                     }
@@ -304,14 +344,9 @@ impl KnitNetworkNode {
                 }
             }
 
-            // Déconnexion détectée
-            {
-                let mut lock = node.active_peers.write().await;
-                lock.remove(&remote_id);
-            }
-            let _ = node
-                .events_tx
-                .send(RemoteNetworkEvent::PeerDisconnected(read_peer_id));
+            // Déconnexion détectée (garde sur session_id)
+            node.cleanup_peer_session(remote_id, session_id, &read_peer_id)
+                .await;
         });
 
         // Détection de fermeture de connexion sous-jacente
@@ -319,16 +354,35 @@ impl KnitNetworkNode {
         let close_peer_id = remote_peer_id.clone();
         tokio::spawn(async move {
             let _ = conn.closed().await;
-            {
-                let mut lock = node_close.active_peers.write().await;
-                lock.remove(&remote_id);
-            }
-            let _ = node_close
-                .events_tx
-                .send(RemoteNetworkEvent::PeerDisconnected(close_peer_id));
+            node_close
+                .cleanup_peer_session(remote_id, session_id, &close_peer_id)
+                .await;
         });
 
         Ok(peer_info)
+    }
+
+    /// Supprime une session uniquement si son `session_id` correspond à la session active.
+    pub(crate) async fn cleanup_peer_session(
+        &self,
+        remote_id: PublicKey,
+        session_id: u64,
+        peer_id_str: &str,
+    ) {
+        let removed = {
+            let mut lock = self.active_peers.write().await;
+            if lock.get(&remote_id).is_some_and(|s| s.session_id == session_id) {
+                lock.remove(&remote_id);
+                true
+            } else {
+                false
+            }
+        };
+        if removed {
+            let _ = self
+                .events_tx
+                .send(RemoteNetworkEvent::PeerDisconnected(peer_id_str.to_string()));
+        }
     }
 
 }

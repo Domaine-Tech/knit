@@ -33,9 +33,11 @@ export function useCanvasDocument({
   const writeContent = useCallback(
     (next: CanvasData) => {
       if (readOnly) return;
-      onUpdateContent(path, serializeCanvasContent(content, next));
+      const serialized = serializeCanvasContent(lastContentRef.current, next);
+      lastContentRef.current = serialized;
+      onUpdateContent(path, serialized);
     },
-    [content, onUpdateContent, path, readOnly]
+    [onUpdateContent, path, readOnly]
   );
 
   const persist = useCallback(

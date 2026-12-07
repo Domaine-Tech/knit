@@ -16,7 +16,7 @@ import {
   foldGutter,
   foldKeymap,
 } from '@codemirror/language';
-import { yCollab } from 'y-codemirror.next';
+import { yCollab, ySyncAnnotation } from 'y-codemirror.next';
 import { crdtManager } from '../crdt';
 import { vaultStore } from '../stores/vaultStore';
 import { toast } from '../stores/toastStore';
@@ -284,6 +284,11 @@ export function useCodeMirrorEditor({
         }),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged || readOnly) return;
+          const isRemoteYjsSync = update.transactions.some(
+            (tr) => tr.annotation(ySyncAnnotation) !== undefined
+          );
+          if (isRemoteYjsSync) return;
+
           const newText = update.state.doc.toString();
           onChangeRef.current(newText);
 
@@ -291,6 +296,7 @@ export function useCodeMirrorEditor({
             clearTimeout(saveTimerRef.current);
           }
           saveTimerRef.current = setTimeout(async () => {
+            saveTimerRef.current = null;
             try {
               await vaultStore.writeFile(path, newText);
               tabStore.markClean(path);
@@ -360,11 +366,16 @@ export function useCodeMirrorEditor({
     return () => {
       if (!isHoverPreview && saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
         if (viewRef.current) {
           try {
             const curDoc = viewRef.current.state.doc.toString();
-            vaultStore.writeFile(path, curDoc).catch(() => {});
-            tabStore.markClean(path);
+            void vaultStore
+              .writeFile(path, curDoc)
+              .then(() => {
+                tabStore.markClean(path);
+              })
+              .catch(() => {});
           } catch {
             // Ignorer
           }

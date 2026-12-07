@@ -1,5 +1,10 @@
 # 🧶 Knit — Solutions aux problèmes & Wizard d'initialisation
 
+> **TL;DR** : Résolutions architecturales des risques critiques de Knit (boucle infinie Watcher <-> CRDT, conflits offline Yjs, gros binaires Iroh Blobs, gestion clés Ed25519).
+> Documente le fonctionnement exact de la triple garde `WriteGuard` (flag `is_writing` + hash `XXH3` + debounce `100ms`).
+> Ne lire que lors d'une intervention sur `knit-core/src/watcher/`, `knit-core/src/network/` ou la réconciliation de snapshots CRDT.
+> Les règles opérationnelles associées sont actives automatiquement via `.agents/rules/rust-tauri-p2p.md`.
+
 ---
 
 ## 🔴 Résolution des 3 Warnings et du Caution

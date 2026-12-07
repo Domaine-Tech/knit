@@ -1,0 +1,64 @@
+# === Bouclier Token-FinOps Google Antigravity (.aiignore) ===
+
+# Secrets, clés privées & environnements locaux (JAMAIS indexés)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+.knit/identity/
+**/.knit/identity/
+
+# État local des coffres Knit (snapshots CRDT binaires, caches, corbeille)
+.knit/snapshots/
+.knit/trash/
+.knit/cache/
+**/.knit/snapshots/
+**/.knit/trash/
+demo_vault/.knit/
+knit-app/src-tauri/Knit Demo Vault/
+
+# Lockfiles (gouffres à tokens > 300 Ko cumulés)
+Cargo.lock
+package-lock.json
+**/package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Artefacts de compilation, caches & coverage
+target/
+**/target/
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+**/build/
+coverage/
+*.tsbuildinfo
+knit-app/src-tauri/gen/
+
+# Médias binaires, icônes compilées & captures lourdes
+knit-app/src-tauri/icons/
+docs/assets/screenshots/
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.ico
+*.icns
+*.woff
+*.woff2
+*.wasm
+*.exe
+*.msi
+*.deb
+*.AppImage
+*.dmg
+
+# Logs, dumps & archives
+*.log
+*.sql
+*.dump
+*.tar.gz
+*.zip

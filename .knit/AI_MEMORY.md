@@ -15,8 +15,10 @@
 - **ADR-14** : Push `main` → bump PATCH → CI tag → Release.
 - **ADR-15 (Sprint 9)** : Updater fluide ; runtime base 1.1.0.
 - **ADR-16** : Prompt 11 = update deps majeurs + DevSecOps CI (`deny.toml`, gitleaks).
+- **ADR-17** : Harnais Antigravity pur (`AGENTS.md` ~729 tok, `.aiignore`, `.agents/` `0 always_on`, `CODEBASE_MAP.md`, wrappers `*:ai`).
 
 ## 3. Historique Récent
+- **[2026-12-07]** : Migration Harnais Natif Google Antigravity + CI DevSecOps desktop + watch local complet (`scripts/dev.mjs`).
 - **[2026-10-25]** : Runtime **1.1.2** — licence MIT/Apache, UX Paramètres, updater confirm-si-actif ; repo public.
 - **[2026-10-25]** : `Domaine-Tech/knit` public ; `latest.json` OK ; Release v1.1.1.
 - **[2026-10-25]** : Runtime **1.1.1** (deps + DevSecOps).

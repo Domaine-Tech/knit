@@ -112,7 +112,9 @@ pub async fn recover_vault_trash(vault_path: String) -> Result<Vec<String>, Stri
 
 #[tauri::command]
 pub async fn pick_vault_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
-    let folder = app.dialog().file().blocking_pick_folder();
+    let folder = tokio::task::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+        .await
+        .map_err(|e| e.to_string())?;
     match folder {
         Some(path) => Ok(Some(path.to_string())),
         None => Ok(None),

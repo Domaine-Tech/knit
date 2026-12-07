@@ -61,6 +61,14 @@ pub async fn start_p2p_network(
     display_name: String,
     vault_name: Option<String>,
 ) -> Result<PeerIdentity, String> {
+    let prev_node = {
+        let mut lock = state.network_node.write().await;
+        lock.take()
+    };
+    if let Some(old) = prev_node {
+        old.stop().await;
+    }
+
     let path = Path::new(&vault_path);
     let guard = state.guard.clone();
 
@@ -79,7 +87,15 @@ pub async fn start_p2p_network(
     let app_handle = app.clone();
 
     tokio::spawn(async move {
-        while let Ok(event) = events_rx.recv().await {
+        loop {
+            let event = match events_rx.recv().await {
+                Ok(ev) => ev,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                    eprintln!("[p2p] pont d'événements saturé, {skipped} événements ignorés");
+                    continue;
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            };
             match event {
                 RemoteNetworkEvent::PeerConnected(info) => {
                     let _ = app_handle.emit("p2p_peer_connected", info);

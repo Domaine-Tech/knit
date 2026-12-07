@@ -16,14 +16,17 @@
 | **MINOR** | Nouvelle fonctionnalité rétrocompatible |
 | **PATCH** | Correction de bug **ou** push sur `main` pour relancer une Release CI (voir §1bis) |
 
-### Structure des sprints
+### Structure des sprints & ADR
 
-Chaque version contient **1 à 3 sprints** de **1 à 2 semaines** chacun.
+Le pilotage Agile (backlog, User Stories, sprints) et les ADR détaillés sont centralisés dans `docs/versions/`. Chaque version contient **1 à 3 sprints** de **1 à 2 semaines** chacun.
 
 ```
-versions/
+docs/versions/
 ├── VERSIONING.md           # Ce fichier
 ├── BACKLOG.md              # Backlog global (modifiable à tout moment)
+├── adr/                    # ADR détaillés Niveau 2 (hors registre compact .knit/AI_MEMORY.md)
+│   ├── README.md
+│   └── ADR-XX-<slug>.md
 │
 ├── v0.1.0/                 # Version 0.1.0 — Éditeur Local
 │   ├── CHANGELOG.md        # Ce qui a changé dans cette version
@@ -93,7 +96,7 @@ Pour éviter toute désynchronisation, **la gestion des versions est strictement
 1. **Lors d'un Commit Git ou `git push`** :
    - Vérifier que la version est parfaitement alignée sur l'ensemble des 6 fichiers.
    - Ne jamais committer une mise à jour de version partielle (ex: modifier `package.json` sans `Cargo.toml` et `tauri.conf.json`).
-   - Consulter `versions/VERSIONING.md`, le `CHANGELOG` / sprint actifs et le tag Git le plus récent (`git tag --list 'v*' --sort=-v:refname`).
+   - Consulter `docs/versions/VERSIONING.md`, le `CHANGELOG` / sprint actifs et le tag Git le plus récent (`git tag --list 'v*' --sort=-v:refname`).
 
 1ter. **Mise à jour des paquets (Prompt 11 / push `main`)** :
    - Avant un push vers `main`/`master`, mettre à jour les dépendances **Rust et npm**, **y compris les majeurs** quand disponibles (`notify`, `ed25519-dalek`, TypeScript, etc.), puis valider `cargo check` / `cargo test` / `npm run lint` / `tsc` / `test:unit`.
@@ -103,13 +106,13 @@ Pour éviter toute désynchronisation, **la gestion des versions est strictement
 1bis. **Push sur `main` / `master` → bump PATCH obligatoire (relance Release)** :
    - **SemVer** : `MAJOR.MINOR.PATCH` — le « dernier chiffre » est le **PATCH** (`1.0.0` → `1.0.1`).
    - **Quand** : dès qu'un agent exécute un `git push` (ou `commit et push` / Prompt 11) vers **`main` ou `master`**, après évaluation doc ↔ code.
-   - **Quoi** : incrémenter le PATCH sur les **6 sources**, mettre à jour `versions/vX.Y.Z/CHANGELOG.md` (ou créer le dossier patch si besoin), `.knit/AI_MEMORY.md`, puis pusher.
+   - **Quoi** : incrémenter le PATCH sur les **6 sources**, mettre à jour `docs/versions/vX.Y.Z/CHANGELOG.md` (ou créer le dossier patch si besoin), `.knit/AI_MEMORY.md`, puis pusher.
    - **Effet CI** : après CI verte, le job `tag-if-needed` crée `vX.Y.Z` s'il n'existe pas et déclenche le workflow **Release** (builds multi-OS + draft GitHub Release).
    - **Exceptions** (pas de bump) : push hors `main`/`master` ; push purement documentaire de règles IA sans livrable ; l'utilisateur refuse explicitement le bump ; le tag de la version courante n'existe pas encore et le push vise justement à le créer (ex. première livraison `1.0.0`).
    - **MINOR / MAJOR** : uniquement sur consigne explicite (nouvelle feature rétrocompatible / breaking) — jamais silencieux au push.
 
 2. **Lors de la Construction / Cadrage d'un Sprint** (`SPRINT.md`) :
-   - Vérifier que le numéro de version cible (`| **Version** | vX.Y.Z |`) correspond bien au jalon planifié dans `versions/VERSIONING.md`.
+   - Vérifier que le numéro de version cible (`| **Version** | vX.Y.Z |`) correspond bien au jalon planifié dans `docs/versions/VERSIONING.md`.
    - Si le sprint démarre une nouvelle version SemVer (ex: passage de `v0.1.0` à `v0.2.0`), exécuter le bump de version simultanément sur les 6 fichiers dès l'initialisation du sprint.
 
 3. **À la Livraison d'un Sprint ou Clôture de Version** (`Statut: ✅ Terminé`) :
@@ -118,9 +121,9 @@ Pour éviter toute désynchronisation, **la gestion des versions est strictement
      - [ ] `knit-app/src-tauri/tauri.conf.json` à jour
      - [ ] `knit-app/package.json` et `package.json` racine à jour
      - [ ] `knit-app/src/utils/version.ts` (`APP_VERSION`) à jour
-     - [ ] `versions/vX.Y.Z/CHANGELOG.md` rédigé avec les nouveautés et corrections
-     - [ ] `versions/vX.Y.Z/sprint-N/SPRINT.md` passé en `✅ Terminé`
-     - [ ] `versions/VERSIONING.md` roadmap mise à jour
+     - [ ] `docs/versions/vX.Y.Z/CHANGELOG.md` rédigé avec les nouveautés et corrections
+     - [ ] `docs/versions/vX.Y.Z/sprint-N/SPRINT.md` passé en `✅ Terminé`
+     - [ ] `docs/versions/VERSIONING.md` roadmap mise à jour
      - [ ] `.knit/AI_MEMORY.md` actualisé
      - [ ] Compilation validée : `cargo check --workspace` et `npm run build`
 

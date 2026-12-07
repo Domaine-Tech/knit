@@ -1,8 +1,8 @@
 # 🤖 Prompts IA Optimisés — Mode Plan & Ingénierie Avancée
-
-> **Référentiel des Prompts IA Standardisés** pour les assistants et modèles de raisonnement de dernière génération (Claude 3.5/3.7 Sonnet, Gemini 2.5/3.0/3.8 Flash & Pro, OpenAI o1/o3-mini/GPT-4o, DeepSeek-R1/V3).  
-> **Principe Cardinal** : **Mode Plan Obligatoire** — Analyse approfondie, formulation d'un plan d'action structuré avec points de validation, **zéro modification de code sans validation explicite de l'utilisateur**.
-
+> **TL;DR** : Référentiel des 12 prompts d'audit et livraison Knit (84 Ko — **NE JAMAIS LIRE EN ENTIER**).
+> Utiliser le skill `.agents/skills/prompts/SKILL.md` pour lire uniquement la plage de lignes (`StartLine..EndLine`) du prompt demandé.
+> Principe cardinal : **Mode Plan Obligatoire** (lecture seule au 1er tour, validation utilisateur requise avant écriture).
+> Périmètre : Refactoring (1), Perf (2), i18n (3), Sécu (4), UX (5), Alignement (6), P2P (7), QA (8), CRDT/Types (9), Sprint (10), Push (11), Typage (12).
 ---
 
 ## 🗂️ Vue Directe & Catégorisation des Prompts
@@ -418,7 +418,7 @@ Périmètre analysé : {{MODULE_OU_PARCOURS_UTILISATEUR}}
 2. Tout concept ou amélioration proposé doit respecter rigoureusement le design system établi (`docs/UI_UX.md`).
 3. Interdiction formelle de proposer des ajouts d'émojis dans les boutons, badges, onglets, toasts ou menus.
 4. Les fonctionnalités « Killer App » doivent tirer parti des atouts uniques de Knit : Local-First, Markdown pur, P2P temps réel, fluidité Doc-Driven, et collaboration transparente avec les agents IA.
-5. Formuler chaque proposition majeure sous la forme d'une User Story prête pour le backlog (`versions/BACKLOG.md`).
+5. Formuler chaque proposition majeure sous la forme d'une User Story prête pour le backlog (`docs/versions/BACKLOG.md`).
 </rules>
 
 <step_by_step_instructions>
@@ -443,7 +443,7 @@ Périmètre analysé : {{MODULE_OU_PARCOURS_UTILISATEUR}}
 
 Étape 4 : Matrice Valeur / Effort & Plan d'Intégration au Backlog
 - Positionne les propositions sur une matrice Impact Utilisateur vs Effort de Développement.
-- Découpe l'intégration dans les sprints futurs du projet (`versions/BACKLOG.md`).
+- Découpe l'intégration dans les sprints futurs du projet (`docs/versions/BACKLOG.md`).
 </step_by_step_instructions>
 
 <output_format>
@@ -461,7 +461,7 @@ Structure ta réponse avec les sections suivantes :
 
 ## 🔍 Prompt 6 : Analyse d'Alignement Global (Code, Documentation, Versions & Directives IA)
 
-> **Objectif** : Vérifier la cohérence absolue et sans faille entre l'état réel du code source, la documentation technique (`docs/`), les 6 sources de vérité de version du projet, le backlog/changelog (`versions/`) et les directives pour agents IA (`KNIT.md`, `.cursorrules`, `CLAUDE.md`, `.knit/AI_MEMORY.md`).
+> **Objectif** : Vérifier la cohérence absolue et sans faille entre l'état réel du code source, la documentation technique (`docs/`), les 6 sources de vérité de version du projet, le backlog/changelog (`docs/versions/`) et les directives pour agents IA (`KNIT.md`, `.cursorrules`, `CLAUDE.md`, `.knit/AI_MEMORY.md`).
 
 ```markdown
 <role>
@@ -479,7 +479,7 @@ Sources de vérité absolues à auditer :
    - `knit-app/package.json` et racine `package.json` : `"version": "X.Y.Z"`
    - `knit-app/src/utils/version.ts` : `APP_VERSION = 'X.Y.Z'`
 2. Documentation technique dans `docs/` (`ARCHITECTURE.md`, `MARKDOWN_SPEC.md`, `UI_UX.md`, `PILIERS.md`, `SOLUTIONS.md`, `README.md`).
-3. Suivi de versions dans `versions/` (`BACKLOG.md`, `VERSIONING.md`, `vX.Y.Z/CHANGELOG.md`, `vX.Y.Z/sprint-N/SPRINT.md`).
+3. Suivi de versions dans `docs/versions/` (`BACKLOG.md`, `VERSIONING.md`, `vX.Y.Z/CHANGELOG.md`, `vX.Y.Z/sprint-N/SPRINT.md`).
 4. Règles des agents IA (Règle B-043) : `KNIT.md`, `.cursorrules`, `CLAUDE.md`, `.cursor/rules/*.mdc`, `.knit/AI_MEMORY.md`.
 5. Coffre de démonstration : `demo_vault/` (syntaxes Markdown, blocs dynamiques, vues Doc-Driven, médias `assets/`).
 </context>
@@ -559,7 +559,7 @@ Périmètre analysé : {{MODULE_COLLABORATION_OU_PARCOURS}}
 2. Règle absolue du Zéro Bruit Visuel (Low Cognitive Load) : la collaboration doit rester élégante et discrète jusqu'au moment où l'utilisateur en a besoin.
 3. Souveraineté Local-First : aucune dépendance à un serveur centralisé, fonctionnement 100% hors-ligne (offline) avec réconciliation CRDT fluide à la reconnexion.
 4. Intégrité Markdown pur : les commentaires, annotations ou attributions ne doivent JAMAIS corrompre les fichiers avec des balises HTML propriétaires. Utiliser la syntaxe Markdown standard ou le Frontmatter YAML.
-5. Formuler chaque proposition majeure sous la forme d'une User Story prête pour le backlog (versions/BACKLOG.md).
+5. Formuler chaque proposition majeure sous la forme d'une User Story prête pour le backlog (docs/versions/BACKLOG.md).
 </rules>
 
 <step_by_step_instructions>
@@ -776,11 +776,11 @@ Tu es un Lead Agile Delivery Manager & Principal Full-Stack Engineer d'élite, e
 
 <context>
 Projet : Knit — Application collaborative local-first P2P en Markdown pur.
-Sprint ciblé : {{SPRINT_CIBLE}} (ex: `sprint-6ter`, `sprint-6bis`, `sprint-4` ou chemin `versions/vX.Y.Z/sprint-N/SPRINT.md`).
+Sprint ciblé : {{SPRINT_CIBLE}} (ex: `sprint-6ter`, `sprint-6bis`, `sprint-4` ou chemin `docs/versions/vX.Y.Z/sprint-N/SPRINT.md`).
 Sources de vérité du sprint à inspecter :
-1. Fichier de cadrage du sprint : `versions/vX.Y.Z/sprint-N/SPRINT.md` (Objectif, Tâches, Statuts 📋/🚀/✅, Critères d'acceptation DoD, Ajouts en cours de sprint, Rétrospective).
-2. Backlog général : `versions/BACKLOG.md` (User Stories, dépendances, priorités).
-3. Journal des versions : `versions/vX.Y.Z/CHANGELOG.md` et `versions/VERSIONING.md`.
+1. Fichier de cadrage du sprint : `docs/versions/vX.Y.Z/sprint-N/SPRINT.md` (Objectif, Tâches, Statuts 📋/🚀/✅, Critères d'acceptation DoD, Ajouts en cours de sprint, Rétrospective).
+2. Backlog général : `docs/versions/BACKLOG.md` (User Stories, dépendances, priorités).
+3. Journal des versions : `docs/versions/vX.Y.Z/CHANGELOG.md` et `docs/versions/VERSIONING.md`.
 4. Règle de cohérence stricte des 6 sources de version : `Cargo.toml` racine, `knit-core/Cargo.toml`, `knit-app/src-tauri/Cargo.toml`, `tauri.conf.json`, `package.json`, `src/utils/version.ts`.
 5. Mémoire agentique : `.knit/AI_MEMORY.md` (< 70 lignes).
 </context>
@@ -837,7 +837,7 @@ Structure ta réponse avec les sections suivantes :
 
 ## 🚀 Prompt 11 : Commit & Push Intelligent (Qualité, Alignement Versions & Commits Atomiques)
 
-> **Objectif** : Auditer l'arbre Git, vérifier qualité & 6 versions, **évaluer la version courante par rapport à `versions/VERSIONING.md` / CHANGELOG / tags**, et — si le push vise **`main`/`master`** — **bumper le PATCH** (dernier chiffre SemVer) pour déclencher une nouvelle Release CI multi-OS. Puis commits atomiques et push sécurisé.
+> **Objectif** : Auditer l'arbre Git, vérifier qualité & 6 versions, **évaluer la version courante par rapport à `docs/versions/VERSIONING.md` / CHANGELOG / tags**, et — si le push vise **`main`/`master`** — **bumper le PATCH** (dernier chiffre SemVer) pour déclencher une nouvelle Release CI multi-OS. Puis commits atomiques et push sécurisé.
 
 ```markdown
 <role>
@@ -855,7 +855,7 @@ Invariants et règles obligatoires avant tout commit & push :
    - `knit-app/src-tauri/tauri.conf.json` : `"version": "X.Y.Z"`
    - `knit-app/package.json` et racine `package.json` : `"version": "X.Y.Z"`
    - `knit-app/src/utils/version.ts` : `export const APP_VERSION = 'X.Y.Z'`
-2. Sources documentaires de version : `versions/VERSIONING.md`, `versions/vX.Y.Z/CHANGELOG.md`, sprint actif, `.knit/AI_MEMORY.md`, tags Git `v*`.
+2. Sources documentaires de version : `docs/versions/VERSIONING.md`, `docs/versions/vX.Y.Z/CHANGELOG.md`, sprint actif, `.knit/AI_MEMORY.md`, tags Git `v*`.
 3. Sécurité du coffre & exclusion des fichiers locaux :
    - Ne JAMAIS stager ou committer : clés privées (`.key`, `knit-updater.key`, `.knit/identity/`), cache `.knit/`, snapshots CRDT, `.env`.
 4. Règle Zéro-Émoji UI (`DuotoneIcon`).
@@ -876,7 +876,7 @@ Invariants et règles obligatoires avant tout commit & push :
    - Lire la version des 6 sources, le dernier tag `v*`, et le changelog / sprint documentés.
    - Signaler tout écart doc ↔ code ↔ tag.
 4. **Si la branche de push est `main` ou `master`** :
-   - Incrémenter le **PATCH** (dernier chiffre : `1.0.0` → `1.0.1`) sur les 6 sources **sauf exceptions** listées dans `versions/VERSIONING.md` §1bis.
+   - Incrémenter le **PATCH** (dernier chiffre : `1.0.0` → `1.0.1`) sur les 6 sources **sauf exceptions** listées dans `docs/versions/VERSIONING.md` §1bis.
    - Mettre à jour changelog + `AI_MEMORY` pour le patch.
    - Inclure le bump dans un commit dédié `chore(release): bump X.Y.Z` (ou le dernier commit du lot).
    - Expliquer que CI → `tag-if-needed` → workflow Release (draft multi-OS).
@@ -897,7 +897,7 @@ Invariants et règles obligatoires avant tout commit & push :
 - Documenter tout ignore RUSTSEC temporaire (raison + suivi upstream).
 
 Étape 3 : Évaluation Version vs Documentation
-- Lire `versions/VERSIONING.md`, CHANGELOG/sprint de la version courante, `AI_MEMORY`.
+- Lire `docs/versions/VERSIONING.md`, CHANGELOG/sprint de la version courante, `AI_MEMORY`.
 - Comparer : 6 sources code ↔ doc ↔ `git tag --list 'v*' --sort=-v:refname | head`.
 - Décider : bump PATCH oui/non (push main + tag déjà existant pour la version courante → oui).
 

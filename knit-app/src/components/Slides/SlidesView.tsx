@@ -56,7 +56,7 @@ export const SlidesView: React.FC<SlidesViewProps> = ({
   const [prevContent, setPrevContent] = useState(content);
   if (prevContent !== content) {
     setPrevContent(content);
-    setIndex(0);
+    setIndex((prev) => Math.min(prev, Math.max(0, slides.length - 1)));
   }
 
   const current = slides[index] || '';

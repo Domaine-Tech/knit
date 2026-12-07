@@ -65,6 +65,13 @@ export async function updateCalendarEventDate(
         newStart: newStart ?? null,
         newEnd: newEnd ?? null,
       });
+      const updated = await ops.readFile(relPath);
+      const { crdtManager } = await import('../crdt/crdtManager');
+      crdtManager.applyLocalContent(relPath, updated, 'view-edit');
+      tabStore.syncContentFromExternal(relPath, updated, { markClean: true });
+      const { frontmatterIndex } = await import('./frontmatterIndex');
+      await frontmatterIndex.upsert(ops, relPath, updated);
+      ops.notify();
       return;
     } catch (err: unknown) {
       console.debug('Fallback local pour update_calendar_event_date :', err);
@@ -73,7 +80,10 @@ export async function updateCalendarEventDate(
 
   const content = await ops.readFile(relPath);
   const updated = rewriteEventDateInContent(content, sourceSpan, newDate, newStart, newEnd);
+  const { crdtManager } = await import('../crdt/crdtManager');
+  crdtManager.applyLocalContent(relPath, updated, 'view-edit');
   await ops.writeFile(relPath, updated);
+  tabStore.syncContentFromExternal(relPath, updated, { markClean: true });
 }
 
 export async function toggleCalendarTask(
@@ -84,8 +94,10 @@ export async function toggleCalendarTask(
 ): Promise<void> {
   const content = await ops.readFile(relPath);
   const updated = toggleTaskCompletionInContent(content, lineNum, currentCompleted);
+  const { crdtManager } = await import('../crdt/crdtManager');
+  crdtManager.applyLocalContent(relPath, updated, 'view-edit');
   await ops.writeFile(relPath, updated);
-  tabStore.updateContent(relPath, updated);
+  tabStore.syncContentFromExternal(relPath, updated, { markClean: true });
 }
 
 export async function updateCalendarEventPriority(
@@ -96,8 +108,10 @@ export async function updateCalendarEventPriority(
 ): Promise<void> {
   const content = await ops.readFile(relPath);
   const updated = updateEventPriorityInContent(content, lineNum, newPriority);
+  const { crdtManager } = await import('../crdt/crdtManager');
+  crdtManager.applyLocalContent(relPath, updated, 'view-edit');
   await ops.writeFile(relPath, updated);
-  tabStore.updateContent(relPath, updated);
+  tabStore.syncContentFromExternal(relPath, updated, { markClean: true });
 }
 
 export async function addCalendarEvent(
@@ -119,6 +133,8 @@ export async function addCalendarEvent(
     content = `# ${event.date}\n\n`;
   }
   const updated = appendEventToContent(content, event);
+  const { crdtManager } = await import('../crdt/crdtManager');
+  crdtManager.applyLocalContent(relPath, updated, 'view-edit');
   await ops.writeFile(relPath, updated);
-  tabStore.updateContent(relPath, updated);
+  tabStore.syncContentFromExternal(relPath, updated, { markClean: true });
 }

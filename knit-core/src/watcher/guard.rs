@@ -25,7 +25,15 @@ impl WriteGuard {
     }
 
     fn normalize_path(path: &Path) -> PathBuf {
-        path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+        if let Ok(canon) = path.canonicalize() {
+            return canon;
+        }
+        if let (Some(parent), Some(name)) = (path.parent(), path.file_name()) {
+            if let Ok(canon_parent) = parent.canonicalize() {
+                return canon_parent.join(name);
+            }
+        }
+        path.to_path_buf()
     }
 
     /// Appelé AVANT d'écrire un .md sur disque par Knit
@@ -41,6 +49,29 @@ impl WriteGuard {
         let normalized = Self::normalize_path(path);
         let mut state = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         state.is_writing.insert(normalized, false);
+    }
+
+    /// Libère le flag d'écriture en cas d'échec I/O sans conserver un état bloqué
+    pub fn abort_write(&self, path: &Path) {
+        let normalized = Self::normalize_path(path);
+        let mut state = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.is_writing.remove(&normalized);
+        state.last_written_hash.remove(&normalized);
+    }
+
+    /// Supprime un chemin suivi (lors d'une suppression de fichier)
+    pub fn remove(&self, path: &Path) {
+        let normalized = Self::normalize_path(path);
+        let mut state = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.is_writing.remove(&normalized);
+        state.last_written_hash.remove(&normalized);
+    }
+
+    /// Réinitialise complètement la garde (lors d'un changement ou fermeture de coffre)
+    pub fn clear(&self) {
+        let mut state = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.is_writing.clear();
+        state.last_written_hash.clear();
     }
 
     /// Détermine si un événement de modification du File Watcher provient d'un agent externe

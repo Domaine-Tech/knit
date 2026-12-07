@@ -71,7 +71,7 @@ impl MdnsService {
         if let Some(pin) = pin_code {
             properties.insert("pin".to_string(), pin.to_string());
         }
-        properties.insert("version".to_string(), "0.4.0".to_string());
+        properties.insert("version".to_string(), env!("CARGO_PKG_VERSION").to_string());
 
         let service_info = ServiceInfo::new(
             KNIT_MDNS_SERVICE_TYPE,
@@ -107,45 +107,51 @@ impl MdnsService {
 
         tokio::task::spawn_blocking(move || {
             while let Ok(event) = receiver.recv() {
-                if let ServiceEvent::ServiceResolved(info) = event {
-                    let peer_id = match info.get_property_val_str("peer_id") {
-                        Some(id) if id != my_peer_id => id.to_string(),
-                        _ => continue, // Ignore notre propre annonce ou annonces incomplètes
-                    };
+                match event {
+                    ServiceEvent::ServiceResolved(info) => {
+                        let peer_id = match info.get_property_val_str("peer_id") {
+                            Some(id) if id != my_peer_id => id.to_string(),
+                            _ => continue,
+                        };
 
-                    let display_name = info
-                        .get_property_val_str("display_name")
-                        .unwrap_or("Pair Knit")
-                        .to_string();
+                        let display_name = info
+                            .get_property_val_str("display_name")
+                            .unwrap_or("Pair Knit")
+                            .to_string();
 
-                    let vault_name = info.get_property_val_str("vault_name").map(|s| s.to_string());
-                    let invitation_code =
-                        info.get_property_val_str("invitation").map(|s| s.to_string());
-                    let pin_code = info.get_property_val_str("pin").map(|s| s.to_string());
+                        let vault_name = info.get_property_val_str("vault_name").map(|s| s.to_string());
+                        let invitation_code =
+                            info.get_property_val_str("invitation").map(|s| s.to_string());
+                        let pin_code = info.get_property_val_str("pin").map(|s| s.to_string());
 
-                    let addresses: Vec<String> = info
-                        .get_addresses()
-                        .iter()
-                        .map(|addr| addr.to_ip_addr().to_string())
-                        .collect();
+                        let addresses: Vec<String> = info
+                            .get_addresses()
+                            .iter()
+                            .map(|addr| addr.to_ip_addr().to_string())
+                            .collect();
 
-                    let now = SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_secs();
+                        let now = SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs();
 
-                    let peer = DiscoveredLanPeer {
-                        peer_id,
-                        display_name,
-                        vault_name,
-                        addresses,
-                        port: info.get_port(),
-                        invitation_code,
-                        pin_code,
-                        last_seen_sec: now,
-                    };
+                        let peer = DiscoveredLanPeer {
+                            peer_id,
+                            display_name,
+                            vault_name,
+                            addresses,
+                            port: info.get_port(),
+                            invitation_code,
+                            pin_code,
+                            last_seen_sec: now,
+                        };
 
-                    let _ = tx.send(peer);
+                        let _ = tx.send(peer);
+                    }
+                    ServiceEvent::ServiceRemoved(_, _) => {
+                        // Événement traité sans erreur (nettoyage éventuel via TTL/reconnect)
+                    }
+                    _ => {}
                 }
             }
         });

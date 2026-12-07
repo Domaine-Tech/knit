@@ -6,12 +6,22 @@
   "type": "module",
   "description": "Knit — Local-first P2P Collaborative Markdown Wiki & Project Tracker",
   "scripts": {
-    "dev": "npm --prefix knit-app run tauri dev",
-    "dev:web": "npm --prefix knit-app run dev",
-    "dev:desktop": "npm --prefix knit-app run tauri dev",
+    "dev": "node scripts/dev.mjs desktop",
+    "dev:web": "node scripts/dev.mjs web",
+    "dev:desktop": "node scripts/dev.mjs desktop",
+    "dev:test": "node scripts/dev.mjs test",
     "build": "npm --prefix knit-app run build && cargo build --workspace",
     "test": "cargo test --workspace",
     "lint": "cargo clippy --workspace && npm --prefix knit-app run lint",
-    "check:version": "node scripts/check-version.js"
+    "check:version": "node scripts/check-version.js",
+    "check:ai": "node scripts/ai-check.mjs all",
+    "lint:ai": "node scripts/ai-check.mjs lint",
+    "typecheck:ai": "node scripts/ai-check.mjs typecheck",
+    "test:ai": "node scripts/ai-check.mjs test",
+    "version:ai": "node scripts/ai-check.mjs version",
+    "harness:audit": "node .agents/skills/harness-audit/scripts/audit-tokens.mjs",
+    "harness:check": "node scripts/check-harness.mjs",
+    "map:generate": "node scripts/generate-map.mjs",
+    "hooks:install": "node scripts/install-hooks.mjs"
   }
 }

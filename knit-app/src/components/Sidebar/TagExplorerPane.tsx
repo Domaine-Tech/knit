@@ -28,10 +28,16 @@ export const TagExplorerPane: React.FC<TagExplorerPaneProps> = ({ onSelectFile }
 
   useEffect(() => {
     loadTags();
-    const unsub = vaultStore.subscribe(() => {
+    const unsubVault = vaultStore.subscribe(() => {
       loadTags();
     });
-    return () => unsub();
+    const unsubIndex = vaultStore.subscribeFrontmatterIndex(() => {
+      loadTags();
+    });
+    return () => {
+      unsubVault();
+      unsubIndex();
+    };
   }, [loadTags]);
 
   const filteredTags = useMemo(() => {

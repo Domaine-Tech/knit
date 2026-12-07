@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc as std_mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
@@ -25,6 +26,7 @@ pub struct VaultWatcher {
     _watcher: RecommendedWatcher,
     _guard: WriteGuard,
     vault_root: PathBuf,
+    _mod_tx: std_mpsc::Sender<(PathBuf, String)>,
 }
 
 impl VaultWatcher {
@@ -49,11 +51,65 @@ impl VaultWatcher {
         let guard_for_thread = guard.clone();
         let on_event_arc = Arc::new(on_event);
 
-        // Map de debounce en mémoire pour éviter les événements multiples sous 50ms sur le même fichier
-        let debounce_map: Arc<Mutex<HashMap<PathBuf, Instant>>> =
-            Arc::new(Mutex::new(HashMap::new()));
+        // Trailing-edge debounce (100ms) pour ne jamais perdre la dernière écriture d'une rafale
+        let (mod_tx, mod_rx) = std_mpsc::channel::<(PathBuf, String)>();
+        let debounce_guard = guard.clone();
+        let debounce_tx = tx.clone();
+        let debounce_on_event = on_event_arc.clone();
+
+        std::thread::spawn(move || {
+            let mut pending: HashMap<PathBuf, (String, Instant)> = HashMap::new();
+            let delay = Duration::from_millis(100);
+
+            loop {
+                let recv_res = if pending.is_empty() {
+                    mod_rx.recv().map(Some).map_err(|_| ())
+                } else {
+                    match mod_rx.recv_timeout(Duration::from_millis(25)) {
+                        Ok(item) => Ok(Some(item)),
+                        Err(std_mpsc::RecvTimeoutError::Timeout) => Ok(None),
+                        Err(std_mpsc::RecvTimeoutError::Disconnected) => Err(()),
+                    }
+                };
+
+                match recv_res {
+                    Ok(Some((path, rel_path_str))) => {
+                        pending.insert(path, (rel_path_str, Instant::now() + delay));
+                    }
+                    Ok(None) => {}
+                    Err(()) => break,
+                }
+
+                let now = Instant::now();
+                let ready: Vec<PathBuf> = pending
+                    .iter()
+                    .filter(|(_, (_, deadline))| now >= *deadline)
+                    .map(|(p, _)| p.clone())
+                    .collect();
+
+                for path in ready {
+                    if let Some((rel_path_str, _)) = pending.remove(&path) {
+                        if let Ok(bytes) = fs::read(&path) {
+                            if debounce_guard.is_external_change(&path, &bytes) {
+                                let content = String::from_utf8_lossy(&bytes).to_string();
+                                debounce_guard.record_external_hash(&path, &bytes);
+
+                                let ev = VaultWatchEvent::FileChanged {
+                                    path: rel_path_str,
+                                    content,
+                                };
+                                let _ = debounce_tx.send(ev.clone());
+                                debounce_on_event(ev);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
         let last_tree_changed: Arc<Mutex<Instant>> =
             Arc::new(Mutex::new(Instant::now() - Duration::from_secs(10)));
+        let mod_tx_cb = mod_tx.clone();
 
         let mut watcher = RecommendedWatcher::new(
             move |res: std::result::Result<Event, notify::Error>| {
@@ -62,7 +118,7 @@ impl VaultWatcher {
                         event,
                         &root_for_filter,
                         &guard_for_thread,
-                        &debounce_map,
+                        &mod_tx_cb,
                         &last_tree_changed,
                         &tx,
                         &on_event_arc,
@@ -82,6 +138,7 @@ impl VaultWatcher {
                 _watcher: watcher,
                 _guard: guard,
                 vault_root: canonical_root,
+                _mod_tx: mod_tx,
             },
             rx,
         ))
@@ -119,13 +176,17 @@ impl VaultWatcher {
         event: Event,
         vault_root: &Path,
         guard: &WriteGuard,
-        debounce_map: &Arc<Mutex<HashMap<PathBuf, Instant>>>,
+        mod_tx: &std_mpsc::Sender<(PathBuf, String)>,
         last_tree_changed: &Arc<Mutex<Instant>>,
         tx: &UnboundedSender<VaultWatchEvent>,
         on_event: &Arc<F>,
     ) where
         F: Fn(VaultWatchEvent) + Send + Sync + 'static,
     {
+        if matches!(event.kind, EventKind::Access(_) | EventKind::Other) {
+            return;
+        }
+
         let notify_tree_changed = || {
             let mut last = last_tree_changed
                 .lock()
@@ -150,27 +211,14 @@ impl VaultWatcher {
 
             match event.kind {
                 EventKind::Create(_) => {
-                    // Création de fichier ou de dossier -> L'arborescence change
                     notify_tree_changed();
 
                     if path.is_file() && Self::is_relevant_extension(&path) {
-                        if let Ok(bytes) = fs::read(&path) {
-                            if guard.is_external_change(&path, &bytes) {
-                                let content = String::from_utf8_lossy(&bytes).to_string();
-                                guard.record_external_hash(&path, &bytes);
-
-                                let ev = VaultWatchEvent::FileChanged {
-                                    path: rel_path_str.clone(),
-                                    content,
-                                };
-                                let _ = tx.send(ev.clone());
-                                on_event(ev);
-                            }
-                        }
+                        let _ = mod_tx.send((path, rel_path_str));
                     }
                 }
                 EventKind::Remove(_) => {
-                    // Suppression de fichier ou de dossier -> L'arborescence change
+                    guard.remove(&path);
                     notify_tree_changed();
 
                     if Self::is_relevant_extension(&path) {
@@ -182,31 +230,21 @@ impl VaultWatcher {
                     }
                 }
                 EventKind::Modify(ModifyKind::Name(_)) => {
-                    // Renommage ou déplacement externe (fichier ou dossier)
                     notify_tree_changed();
 
                     if path.exists() {
                         if path.is_file() && Self::is_relevant_extension(&path) {
-                            if let Ok(bytes) = fs::read(&path) {
-                                if guard.is_external_change(&path, &bytes) {
-                                    let content = String::from_utf8_lossy(&bytes).to_string();
-                                    guard.record_external_hash(&path, &bytes);
-
-                                    let ev = VaultWatchEvent::FileChanged {
-                                        path: rel_path_str.clone(),
-                                        content,
-                                    };
-                                    let _ = tx.send(ev.clone());
-                                    on_event(ev);
-                                }
-                            }
+                            let _ = mod_tx.send((path, rel_path_str));
                         }
-                    } else if Self::is_relevant_extension(&path) {
-                        let ev = VaultWatchEvent::FileDeleted {
-                            path: rel_path_str.clone(),
-                        };
-                        let _ = tx.send(ev.clone());
-                        on_event(ev);
+                    } else {
+                        guard.remove(&path);
+                        if Self::is_relevant_extension(&path) {
+                            let ev = VaultWatchEvent::FileDeleted {
+                                path: rel_path_str.clone(),
+                            };
+                            let _ = tx.send(ev.clone());
+                            on_event(ev);
+                        }
                     }
                 }
                 EventKind::Modify(_) => {
@@ -219,37 +257,11 @@ impl VaultWatcher {
                         continue;
                     }
 
-                    // Debounce léger (50ms) pour éviter les écritures disque en rafale du même fichier
-                    {
-                        let mut map = debounce_map
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        let now = Instant::now();
-                        if let Some(&last_time) = map.get(&path) {
-                            if now.duration_since(last_time) < Duration::from_millis(50) {
-                                continue;
-                            }
-                        }
-                        map.insert(path.clone(), now);
-                    }
-
-                    // Lecture du contenu pour vérification WriteGuard (Triple Garde)
-                    if let Ok(bytes) = fs::read(&path) {
-                        if guard.is_external_change(&path, &bytes) {
-                            let content = String::from_utf8_lossy(&bytes).to_string();
-                            guard.record_external_hash(&path, &bytes);
-
-                            let ev = VaultWatchEvent::FileChanged {
-                                path: rel_path_str.clone(),
-                                content,
-                            };
-                            let _ = tx.send(ev.clone());
-                            on_event(ev);
-                        }
-                    }
+                    let _ = mod_tx.send((path, rel_path_str));
                 }
-                _ => {
+                EventKind::Any => {
                     if !path.exists() {
+                        guard.remove(&path);
                         notify_tree_changed();
                         if Self::is_relevant_extension(&path) {
                             let ev = VaultWatchEvent::FileDeleted {
@@ -262,21 +274,10 @@ impl VaultWatcher {
                         notify_tree_changed();
                     } else if Self::is_relevant_extension(&path) {
                         notify_tree_changed();
-                        if let Ok(bytes) = fs::read(&path) {
-                            if guard.is_external_change(&path, &bytes) {
-                                let content = String::from_utf8_lossy(&bytes).to_string();
-                                guard.record_external_hash(&path, &bytes);
-
-                                let ev = VaultWatchEvent::FileChanged {
-                                    path: rel_path_str.clone(),
-                                    content,
-                                };
-                                let _ = tx.send(ev.clone());
-                                on_event(ev);
-                            }
-                        }
+                        let _ = mod_tx.send((path, rel_path_str));
                     }
                 }
+                EventKind::Access(_) | EventKind::Other => {}
             }
         }
     }

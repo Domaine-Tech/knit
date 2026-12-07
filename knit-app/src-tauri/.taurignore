@@ -1,0 +1,4 @@
+Knit Demo Vault/
+target/
+gen/
+*.log

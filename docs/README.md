@@ -1,6 +1,9 @@
 # 📚 Index de la Documentation — Knit
 
-Bienvenue dans la documentation officielle du projet **Knit**.
+> **TL;DR** : Table d'orientation documentaire du dépôt Knit.
+> Pour la navigation code par un agent IA, lire d'abord [CODEBASE_MAP.md](CODEBASE_MAP.md) (< 120 lignes) et `../.knit/AI_MEMORY.md`.
+> Chaque fichier de `docs/` débute par un bloc `> **TL;DR**` de 4 lignes permettant de décider en 10 lignes si une lecture approfondie est requise.
+> L'historique des versions, sprints et le backlog vivant se trouvent dans `versions/`.
 
 ---
 
@@ -22,12 +25,13 @@ Bienvenue dans la documentation officielle du projet **Knit**.
 
 ## 📦 Gestion des Versions et Sprints
 
-Pour suivre la planification, les sprints et le backlog vivant du projet, consultez le dossier [../versions/](../versions/VERSIONING.md) :
+Pour suivre la planification, les sprints et le backlog vivant du projet, consultez le dossier [versions/](versions/VERSIONING.md) :
 
-- [Méthodologie de Versioning](../versions/VERSIONING.md)
-- [Backlog Global](../versions/BACKLOG.md)
-- [Version 0.1.0](../versions/v0.1.0/CHANGELOG.md)
-- [Version 0.2.0](../versions/v0.2.0/CHANGELOG.md)
-- [Version 0.3.0](../versions/v0.3.0/CHANGELOG.md)
-- [Version 0.4.0](../versions/v0.4.0/CHANGELOG.md)
-- [Version 1.0.0](../versions/v1.0.0/CHANGELOG.md)
+- [Méthodologie de Versioning](versions/VERSIONING.md)
+- [Backlog Global](versions/BACKLOG.md)
+- [ADR Détaillés](versions/adr/README.md)
+- [Version 0.1.0](versions/v0.1.0/CHANGELOG.md)
+- [Version 0.2.0](versions/v0.2.0/CHANGELOG.md)
+- [Version 0.3.0](versions/v0.3.0/CHANGELOG.md)
+- [Version 0.4.0](versions/v0.4.0/CHANGELOG.md)
+- [Version 1.0.0](versions/v1.0.0/CHANGELOG.md)

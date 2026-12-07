@@ -11,6 +11,7 @@ const MAX_FORCE_STEPS = 180;
 export function useLocalGraphData(centerPath: string, isDebugActive: boolean) {
   const [backlinks, setBacklinks] = useState<string[]>([]);
   const [data, setData] = useState<GraphData>({ nodes: [], edges: [] });
+  const [indexTick, setIndexTick] = useState(0);
   const forceStepsRef = useRef(0);
   const [forceStepsRemaining, setForceStepsRemaining] = useState(0);
   const isDebugActiveRef = useRef(isDebugActive);
@@ -20,6 +21,12 @@ export function useLocalGraphData(centerPath: string, isDebugActive: boolean) {
   }, [isDebugActive]);
 
   useEffect(() => {
+    return vaultStore.subscribeFrontmatterIndex(() => {
+      setIndexTick((t) => t + 1);
+    });
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     (async () => {
       const bl = await vaultStore.getBacklinks(centerPath);
@@ -27,23 +34,26 @@ export function useLocalGraphData(centerPath: string, isDebugActive: boolean) {
       setBacklinks(bl);
       const contents: Record<string, string> = {};
       try {
-        contents[centerPath] = await vaultStore.readFile(centerPath);
+        contents[centerPath] =
+          vaultStore.getCachedContent(centerPath) ?? (await vaultStore.readFile(centerPath));
       } catch {
         contents[centerPath] = '';
       }
       for (const p of bl) {
         try {
-          contents[p] = await vaultStore.readFile(p);
+          contents[p] = vaultStore.getCachedContent(p) ?? (await vaultStore.readFile(p));
         } catch {
           contents[p] = '';
         }
       }
-      setData(buildLocalGraph(centerPath, contents, bl));
+      if (!cancelled) {
+        setData(buildLocalGraph(centerPath, contents, bl));
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [centerPath]);
+  }, [centerPath, indexTick]);
 
   useEffect(() => {
     let frame = 0;

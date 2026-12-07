@@ -1,6 +1,9 @@
 # 🏗️ Architecture Technique
 
-> Document de référence pour l'architecture logicielle de Knit.
+> **TL;DR** : Architecture système de Knit (`knit-core` Rust + `src-tauri` Tauri v2 + `knit-app` React 19/CM6/Yjs).
+> Détaille le flux bidirectionnel Éditeur CodeMirror 6 <-> CRDT Yjs <-> Disque Markdown <-> Watcher `notify` (`WriteGuard` XXH3).
+> Couvre la topologie réseau P2P Iroh (QUIC + Blobs BLAKE3 + mDNS) et le cloisonnement `.knit/` (local) vs `.knitshare` (partagé).
+> Lire uniquement lors d'une conception/refonte touchant aux flux inter-processus IPC, au moteur CRDT ou au protocole P2P.
 
 ---
 

@@ -374,5 +374,34 @@ mod tests {
         }
         assert!(got_dir_rename_tree, "Le renommage externe d'un dossier doit émettre TreeChanged");
     }
+
+    #[test]
+    fn test_write_guard_new_file_canonicalization_and_abort() {
+        let dir = tempdir().expect("tempdir creation");
+        let root = dir.path();
+        let guard = WriteGuard::new();
+        let new_file = root.join("created_by_knit.md");
+        let content = b"# Nouveau fichier";
+
+        // 1. begin_write AVANT création physique du fichier sur disque
+        guard.begin_write(&new_file, content);
+        std::fs::write(&new_file, content).expect("write new file");
+        guard.end_write(&new_file);
+
+        // Doit être reconnu comme écriture interne même si begin_write a eu lieu avant l'existence du fichier
+        assert!(
+            !guard.is_external_change(&new_file, content),
+            "WriteGuard doit canonicaliser via le parent pour les nouveaux fichiers"
+        );
+
+        // 2. abort_write doit nettoyer is_writing en cas d'erreur d'écriture
+        let err_file = root.join("aborted.md");
+        guard.begin_write(&err_file, b"temp");
+        guard.abort_write(&err_file);
+        assert!(
+            guard.is_external_change(&err_file, b"temp"),
+            "abort_write doit libérer le chemin"
+        );
+    }
 }
 

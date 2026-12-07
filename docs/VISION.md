@@ -1,6 +1,9 @@
 # 🧶 Knit — Documentation de Projet
 
-> Application collaborative local-first & P2P pour le wiki, le suivi de projet et la planification, en Markdown pur — pensée pour les humains *et* les agents IA.
+> **TL;DR** : Vision produit, proposition de valeur, personas et cas d'usage collaboratifs de Knit.
+> Positionne Knit comme l'alternative souveraine (Markdown local + P2P Iroh sans cloud obligatoire) combinant wiki, Kanban et agenda.
+> Non requis pour les tâches de maintenance technique courantes (voir `CODEBASE_MAP.md` et `AGENTS.md`).
+> Lire lors de la conception de parcours utilisateurs majeurs ou de fonctionnalités collaboratives transverses.
 
 ---
 

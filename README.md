@@ -209,15 +209,15 @@ Consultez le guide complet des commandes de tests et de build : **[COMMANDS.md](
 
 ## 🗺️ Roadmap & Méthodologie Sprints
 
-Le projet suit scrupuleusement la méthodologie SemVer et les sprints documentés dans **[`versions/`](versions/)** :
+Le projet suit scrupuleusement la méthodologie SemVer et les sprints documentés dans **[`docs/versions/`](docs/versions/)** :
 
-- [x] **v0.1.0 — Éditeur Local & Boucle FS ↔ CRDT** : Live preview CodeMirror 6, WriteGuard XXH3, Corbeille OS native ([Changelog v0.1.0](versions/v0.1.0/CHANGELOG.md)).
-- [x] **v0.2.0 — Réseau P2P & Résilience** : Transport Iroh QUIC, mDNS local, invitations P2P et synchronisation des assets ([Changelog v0.2.0](versions/v0.2.0/CHANGELOG.md)).
-- [x] **v0.3.0 — Vues Projets, Autocomplétion & Mermaid** : Doc-Driven Views (Kanban/Table), autocomplétion omni-trigger (`B-052`), smart UX (`B-053`), tâches étendues (`B-054`), mode Zen (`B-055`) ([Changelog v0.3.0](versions/v0.3.0/CHANGELOG.md)).
-- [x] **v0.4.0 — Requêtes Dataview & Vues Immersives** : Sprints **6bis et 6ter livrés** (`knit-toc` / `knit-files` / `knit-query` / `knit-tasks`, `queryFiles`, B-047, Agenda B-031a, Canvas B-031b, Diaporama B-031c, Galerie B-031d, Graphe local B-049, HTML sécurisé B-059) ([Changelog v0.4.0](versions/v0.4.0/CHANGELOG.md)).
-- [x] **v1.0.0 — Production Release** : Wizard, packaging multi-OS, CI/CD, auto-updater, tray, LRU CRDT, arbre virtualisé ([Changelog v1.0.0](versions/v1.0.0/CHANGELOG.md)).
+- [x] **v0.1.0 — Éditeur Local & Boucle FS ↔ CRDT** : Live preview CodeMirror 6, WriteGuard XXH3, Corbeille OS native ([Changelog v0.1.0](docs/versions/v0.1.0/CHANGELOG.md)).
+- [x] **v0.2.0 — Réseau P2P & Résilience** : Transport Iroh QUIC, mDNS local, invitations P2P et synchronisation des assets ([Changelog v0.2.0](docs/versions/v0.2.0/CHANGELOG.md)).
+- [x] **v0.3.0 — Vues Projets, Autocomplétion & Mermaid** : Doc-Driven Views (Kanban/Table), autocomplétion omni-trigger (`B-052`), smart UX (`B-053`), tâches étendues (`B-054`), mode Zen (`B-055`) ([Changelog v0.3.0](docs/versions/v0.3.0/CHANGELOG.md)).
+- [x] **v0.4.0 — Requêtes Dataview & Vues Immersives** : Sprints **6bis et 6ter livrés** (`knit-toc` / `knit-files` / `knit-query` / `knit-tasks`, `queryFiles`, B-047, Agenda B-031a, Canvas B-031b, Diaporama B-031c, Galerie B-031d, Graphe local B-049, HTML sécurisé B-059) ([Changelog v0.4.0](docs/versions/v0.4.0/CHANGELOG.md)).
+- [x] **v1.0.0 — Production Release** : Wizard, packaging multi-OS, CI/CD, auto-updater, tray, LRU CRDT, arbre virtualisé ([Changelog v1.0.0](docs/versions/v1.0.0/CHANGELOG.md)).
 
-Consultez le **[Backlog Global](versions/BACKLOG.md)** pour le détail de l'ensemble des User Stories.
+Consultez le **[Backlog Global](docs/versions/BACKLOG.md)** pour le détail de l'ensemble des User Stories.
 
 ---
 

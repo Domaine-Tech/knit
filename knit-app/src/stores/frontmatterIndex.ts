@@ -16,16 +16,15 @@ import type {
   VaultOps,
   CalendarIndexData,
 } from '../types';
+import { findFileMtimeMs, getFlatFiles } from '../utils/treeUtils';
+import { isTauriEnvironment } from '../utils/env';
+import { normalizeTaskStatus } from '../utils/kanbanParser';
 import {
-  findFileMtimeMs,
-  getFlatFiles,
-  isTauriEnvironment,
-  normalizeTaskStatus,
   buildLocalVaultIndex,
   indexMarkdownContentLocal,
   normalizeIndexedMarkdownSlice,
   normalizeVaultIndexData,
-} from '../utils';
+} from '../utils/vaultIndexUtils';
 import { runQuery, listFolderEntries } from '../utils/queryEngine';
 import { isDemoVaultPath } from './vaultRegistry';
 
@@ -33,6 +32,7 @@ const TASK_LINE_RE = /^(\s*[-*]\s*)\[([ xX/\-?>!])\](\s+)(.*)$/;
 
 class FrontmatterIndex {
   private entries = new Map<string, FrontmatterIndexEntry>();
+  private fileTagsByPath = new Map<string, string[]>();
   private tasks: IndexedInlineTask[] = [];
   private suggest: SuggestIndexData = { docs: [], headings: [], tags: [] };
   private calendar: CalendarIndexData = { events: [] };
@@ -97,6 +97,7 @@ class FrontmatterIndex {
   /** Remise à zéro lors d'un changement de coffre (évite fuites d'index). */
   public clear(): void {
     this.entries = new Map();
+    this.fileTagsByPath.clear();
     this.tasks = [];
     this.suggest = { docs: [], headings: [], tags: [] };
     this.calendar = { events: [] };
@@ -108,10 +109,24 @@ class FrontmatterIndex {
 
   public hydrate(data: VaultIndexData): void {
     const next = new Map<string, FrontmatterIndexEntry>();
+    const nextFileTags = new Map<string, string[]>();
     for (const entry of data.files) {
-      next.set(entry.path.replace(/\\/g, '/'), entry);
+      const key = entry.path.replace(/\\/g, '/');
+      next.set(key, entry);
+      const rawTags = entry.fields?.tags;
+      if (rawTags) {
+        const parsed = rawTags
+          .replace(/[[\]]/g, '')
+          .split(',')
+          .map((t) => t.trim().replace(/^['"#]+|['"]+$/g, ''))
+          .filter(Boolean);
+        if (parsed.length > 0) {
+          nextFileTags.set(key, parsed);
+        }
+      }
     }
     this.entries = next;
+    this.fileTagsByPath = nextFileTags;
     this.tasks = data.tasks;
     this.suggest = data.suggest;
     this.calendar = data.calendar;
@@ -145,17 +160,24 @@ class FrontmatterIndex {
       ...slice.headings,
     ].sort((a, b) => a.file_rel.localeCompare(b.file_rel));
 
-    // Recalcul tags simplifié : retire les anciennes occurrences du fichier via rebuild suggest tags
-    // depuis les fileTags du slice + conservation des autres fichiers (approx. via docs).
+    const prevTags = this.fileTagsByPath.get(key) ?? [];
     const tagCounts: Record<string, number> = {};
     for (const t of this.suggest.tags) {
       tagCounts[t.tag] = t.count;
     }
-    // Approximation : on ne décrémente pas précisément ; un rebuild complet corrige.
+    for (const oldTag of prevTags) {
+      if ((tagCounts[oldTag] || 0) > 1) {
+        tagCounts[oldTag] -= 1;
+      } else {
+        delete tagCounts[oldTag];
+      }
+    }
     for (const tag of slice.fileTags) {
       tagCounts[tag] = (tagCounts[tag] || 0) + 1;
     }
+    this.fileTagsByPath.set(key, [...slice.fileTags]);
     const tags = Object.entries(tagCounts)
+      .filter(([, count]) => count > 0)
       .map(([tag, count]) => ({ tag, count }))
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 
@@ -167,6 +189,27 @@ class FrontmatterIndex {
     const key = path.replace(/\\/g, '/');
     let changed = false;
     if (this.entries.delete(key)) changed = true;
+    const prevTags = this.fileTagsByPath.get(key);
+    if (prevTags && prevTags.length > 0) {
+      this.fileTagsByPath.delete(key);
+      const tagCounts: Record<string, number> = {};
+      for (const t of this.suggest.tags) {
+        tagCounts[t.tag] = t.count;
+      }
+      for (const oldTag of prevTags) {
+        if ((tagCounts[oldTag] || 0) > 1) {
+          tagCounts[oldTag] -= 1;
+        } else {
+          delete tagCounts[oldTag];
+        }
+      }
+      const tags = Object.entries(tagCounts)
+        .filter(([, count]) => count > 0)
+        .map(([tag, count]) => ({ tag, count }))
+        .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+      this.suggest = { ...this.suggest, tags };
+      changed = true;
+    }
     const nextTasks = this.tasks.filter((t) => t.path !== key);
     if (nextTasks.length !== this.tasks.length) {
       this.tasks = nextTasks;
@@ -186,7 +229,7 @@ class FrontmatterIndex {
     if (changed) this.notify();
   }
 
-  public async upsert(ops: VaultOps, relPath: string): Promise<void> {
+  public async upsert(ops: VaultOps, relPath: string, preloadedContent?: string): Promise<void> {
     const key = relPath.replace(/\\/g, '/');
     if (!key.endsWith('.md') && !key.endsWith('KNIT.md') && !key.toLowerCase().endsWith('.markdown')) {
       this.remove(key);
@@ -194,7 +237,7 @@ class FrontmatterIndex {
     }
 
     try {
-      const content = await ops.readFile(key);
+      const content = preloadedContent !== undefined ? preloadedContent : await ops.readFile(key);
       const mtime =
         findFileMtimeMs(ops.files, key) ?? Date.now();
 

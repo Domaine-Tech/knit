@@ -1,0 +1,31 @@
+#!/usr/bin/env sh
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+# 1. Bloquer tout fichier secret, clé privée Minisign/Ed25519 ou .env mis en stage
+FORBIDDEN_FILES="$(git diff --cached --name-only --diff-filter=ACM | grep -E '(^|/)\.env($|\.)|\.(key|pem)$|(^|/)\.knit/(identity|snapshots|trash)/' | grep -vE '(^|/)\.env\.example$' || true)"
+if [ -n "$FORBIDDEN_FILES" ]; then
+  echo "[PRE-COMMIT BLOCKED] Fichiers sensibles interdits dans le stage :" >&2
+  echo "$FORBIDDEN_FILES" >&2
+  exit 1
+fi
+
+# 2. Scanner les motifs de clés privées dans le diff stagé
+if git diff --cached -U0 -- . ':(exclude)scripts/hooks/pre-commit' | grep -E '^\+.*(BEGIN [A-Z ]*PRIVATE KEY|minisign secret key|TAURI_SIGNING_PRIVATE_KEY\s*=\s*[^\s$])' >/dev/null 2>&1; then
+  echo "[PRE-COMMIT BLOCKED] Motif de clé privée détecté dans le diff stagé." >&2
+  exit 1
+fi
+
+# 3. Vérifier la limite de taille de AGENTS.md (< 90 lignes)
+if [ -f "AGENTS.md" ]; then
+  LINES="$(wc -l < AGENTS.md | tr -d ' ')"
+  if [ "$LINES" -ge 90 ]; then
+    echo "[PRE-COMMIT BLOCKED] AGENTS.md dépasse la limite FinOps (${LINES}/90 lignes)." >&2
+    exit 1
+  fi
+fi
+
+# 4. Vérifier l'alignement des 6 sources de version
+node scripts/ai-check.mjs version >/dev/null

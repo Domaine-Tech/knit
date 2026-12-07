@@ -196,11 +196,17 @@ pub fn store_verified_blob(
         g.begin_write(&target_path, data);
     }
 
-    fs::write(&target_path, data).map_err(KnitError::Io)?;
+    let write_res = fs::write(&target_path, data);
 
     if let Some(g) = guard {
-        g.end_write(&target_path);
+        if write_res.is_ok() {
+            g.end_write(&target_path);
+        } else {
+            g.abort_write(&target_path);
+        }
     }
+
+    write_res.map_err(KnitError::Io)?;
 
     Ok(())
 }

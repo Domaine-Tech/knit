@@ -1,6 +1,9 @@
 # 🧶 Knit — Les 9 Piliers du Projet
 
-> Chaque décision technique et design doit pouvoir se rattacher à l'un de ces piliers. Si une feature ne sert aucun pilier, elle n'a pas sa place dans Knit.
+> **TL;DR** : Charte produit fondatrice des 9 piliers de Knit (Local-First, Markdown pur, P2P sans serveur, IA citoyenne de 1re classe, sobriété UI, typage strict).
+> Sert de boussole d'arbitrage produit : toute fonctionnalité ne servant aucun pilier est hors périmètre.
+> Les invariants techniques dérivés sont déjà condensés dans `AGENTS.md` et `.agents/rules/*.md`.
+> Ne lire ce document que lors d'un cadrage produit (Epic / Prompt 5) ou d'un arbitrage architectural majeur.
 
 ---
 

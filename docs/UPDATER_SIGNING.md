@@ -1,5 +1,10 @@
 # Signature des mises à jour Tauri (Minisign)
 
+> **TL;DR** : Procédure de signature cryptographique Minisign pour l'auto-updater Tauri v2 (`tauri-plugin-updater`).
+> Liste les secrets GitHub Actions requis (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) et la génération de `latest.json`.
+> **Sécurité critique** : ne jamais lire, afficher ni commiter de fichier `*.key` privé en local.
+> Lire uniquement lors d'un diagnostic sur `.github/workflows/release.yml` ou `knit-app/src/stores/updateStore.ts`.
+
 Knit utilise `tauri-plugin-updater` avec des artefacts signés Minisign.
 
 ## Secrets GitHub Actions (jamais dans le dépôt)

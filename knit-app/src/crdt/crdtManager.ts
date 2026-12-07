@@ -5,7 +5,12 @@
  */
 import * as Y from 'yjs';
 import diff from 'fast-diff';
-import { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate } from 'y-protocols/awareness';
+import {
+  Awareness,
+  encodeAwarenessUpdate,
+  applyAwarenessUpdate,
+  removeAwarenessStates,
+} from 'y-protocols/awareness';
 import { networkStore } from '../stores/networkStore';
 import { vaultStore } from '../stores/vaultStore';
 import { tabStore } from '../stores/tabStore';
@@ -16,6 +21,7 @@ import type {
   DocSnapshot,
   AwarenessUserState,
   AwarenessChangeEvent,
+  PeerIdentity,
 } from '../types';
 
 /** Plafond souple B-050 : max Y.Doc en mémoire (éviction LRU des docs sans abonné). */
@@ -26,6 +32,7 @@ export class CRDTManager {
   private awarenessMap: Map<string, Awareness> = new Map();
   private fileObservers: Map<string, Set<(content: string) => void>> = new Map();
   private opCounts: Map<string, number> = new Map();
+  private diskFlushTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
   /** Ordre d'accès LRU (plus récent en fin de liste). */
   private lruOrder: string[] = [];
   private initializedP2P: boolean = false;
@@ -55,6 +62,26 @@ export class CRDTManager {
         if (diffUpdate.length > 0) {
           networkStore.sendSyncResponse(fromPeer, docId, diffUpdate);
         }
+        return;
+      }
+
+      // Hydrater à la demande depuis le disque si le document n'est pas encore ouvert localement
+      if (vaultStore.vaultPath) {
+        void vaultStore
+          .readFile(docId)
+          .then((content) => {
+            if (!vaultStore.vaultPath) return;
+            if (!this.docs.has(docId)) {
+              this.initDocument(docId, content);
+            }
+            const hydrated = this.docs.get(docId);
+            if (!hydrated) return;
+            const diffUpdate = Y.encodeStateAsUpdate(hydrated, stateVector);
+            if (diffUpdate.length > 0) {
+              void networkStore.sendSyncResponse(fromPeer, docId, diffUpdate);
+            }
+          })
+          .catch(() => {});
       }
     });
 
@@ -73,6 +100,46 @@ export class CRDTManager {
         applyAwarenessUpdate(awareness, awarenessBytes, 'p2p');
       }
     });
+
+    // Rattrapage automatique de tous les documents actifs dès qu'un pair se (re)connecte
+    networkStore.onPeerConnected(() => {
+      this.resyncAllDocs();
+    });
+
+    // Nettoyage immédiat des curseurs fantômes lorsqu'un pair se déconnecte
+    networkStore.onPeerDisconnected((peerId) => {
+      this.removePeerAwareness(peerId);
+    });
+
+    // Mise à jour en direct de l'identité locale sur toutes les instances Awareness
+    networkStore.onIdentityUpdated((identity) => {
+      this.updateLocalIdentity(identity);
+    });
+  }
+
+  private scheduleDiskFlush(path: string): void {
+    const existing = this.diskFlushTimers.get(path);
+    if (existing) {
+      clearTimeout(existing);
+    }
+    const timer = setTimeout(() => {
+      this.diskFlushTimers.delete(path);
+      if (!vaultStore.vaultPath) return;
+      const doc = this.docs.get(path);
+      if (!doc) return;
+      const content = doc.getText('codemirror').toString();
+      void vaultStore.writeFile(path, content).catch(() => {});
+    }, 300);
+    this.diskFlushTimers.set(path, timer);
+  }
+
+  /** Relance un SyncStep1 sur tous les Y.Doc en mémoire (reconnexion / nouveau pair). */
+  public resyncAllDocs(): void {
+    if (!networkStore.isNetworkActive) return;
+    for (const [path, doc] of this.docs.entries()) {
+      const stateVector = Y.encodeStateVector(doc);
+      void networkStore.sendSyncRequest(path, stateVector);
+    }
   }
 
   private touchLru(path: string): void {
@@ -115,7 +182,7 @@ export class CRDTManager {
     return this.lruOrder;
   }
 
-  public getDoc(path: string): Y.Doc {
+  public getDoc(path: string, opts?: { skipAutoSync?: boolean }): Y.Doc {
     let doc = this.docs.get(path);
     if (!doc) {
       this.evictLruIfNeeded();
@@ -123,9 +190,16 @@ export class CRDTManager {
       this.docs.set(path, doc);
       const createdDoc = doc;
 
-      // Brancher la diffusion automatique des modifications locales vers les pairs P2P
+      // Brancher la diffusion automatique des modifications locales et persistance des deltas P2P
       createdDoc.on('update', (update: Uint8Array, origin: unknown) => {
-        if (origin !== 'p2p' && origin !== 'init' && origin !== 'snapshot-load') {
+        if (origin === 'p2p') {
+          const nextContent = createdDoc.getText('codemirror').toString();
+          tabStore.syncContentFromExternal(path, nextContent, { markClean: true });
+          this.scheduleDiskFlush(path);
+          return;
+        }
+
+        if (origin !== 'init' && origin !== 'snapshot-load') {
           networkStore.broadcastYjsUpdate(path, update);
 
           // Compteur d'opérations pour déclencher un snapshot compacté toutes les 200 opérations
@@ -137,8 +211,8 @@ export class CRDTManager {
         }
       });
 
-      // Si le réseau P2P est actif, demander un rattrapage de deltas auprès des pairs connectés
-      if (networkStore.isNetworkActive) {
+      // Si le réseau P2P est actif, demander un rattrapage de deltas (sauf si initDocument va le faire après insertion)
+      if (!opts?.skipAutoSync && networkStore.isNetworkActive) {
         const stateVector = Y.encodeStateVector(doc);
         networkStore.sendSyncRequest(path, stateVector);
       }
@@ -188,6 +262,40 @@ export class CRDTManager {
     }
   }
 
+  private applyLocalIdentityToAwareness(awareness: Awareness, identity: PeerIdentity): void {
+    const localUser: AwarenessUserState = {
+      peerId: identity.peer_id,
+      name: identity.display_name,
+      color: identity.color_hex,
+      initials: identity.initials,
+      colorIndex: identity.color_index,
+    };
+    awareness.setLocalStateField('user', localUser);
+    awareness.setLocalStateField('peerId', identity.peer_id);
+  }
+
+  public updateLocalIdentity(identity: PeerIdentity): void {
+    for (const awareness of this.awarenessMap.values()) {
+      this.applyLocalIdentityToAwareness(awareness, identity);
+    }
+  }
+
+  public removePeerAwareness(peerId: string): void {
+    for (const awareness of this.awarenessMap.values()) {
+      const toRemove: number[] = [];
+      awareness.getStates().forEach((state, clientId) => {
+        if (clientId === awareness.clientID) return;
+        const user = state?.user as AwarenessUserState | undefined;
+        if (state?.peerId === peerId || user?.peerId === peerId) {
+          toRemove.push(clientId);
+        }
+      });
+      if (toRemove.length > 0) {
+        removeAwarenessStates(awareness, toRemove, 'p2p');
+      }
+    }
+  }
+
   public getAwareness(path: string): Awareness {
     let awareness = this.awarenessMap.get(path);
     if (!awareness) {
@@ -197,13 +305,7 @@ export class CRDTManager {
 
       // Configurer l'utilisateur local dans l'awareness
       if (networkStore.localIdentity) {
-        const localUser: AwarenessUserState = {
-          name: networkStore.localIdentity.display_name,
-          color: networkStore.localIdentity.color_hex,
-          initials: networkStore.localIdentity.initials,
-          colorIndex: networkStore.localIdentity.color_index,
-        };
-        awareness.setLocalStateField('user', localUser);
+        this.applyLocalIdentityToAwareness(awareness, networkStore.localIdentity);
       }
 
       // Diffuser les mouvements de curseur locaux aux pairs
@@ -252,12 +354,26 @@ export class CRDTManager {
     }, 'snapshot-restore');
   }
 
+  private seedInitialContent(doc: Y.Doc, initialContent: string): void {
+    // ClientID deterministe (0) pour l'etat initial disque : rend SyncStep1/SyncStep2 idempotent entre pairs
+    const seedDoc = new Y.Doc();
+    seedDoc.clientID = 0;
+    try {
+      seedDoc.getText('codemirror').insert(0, initialContent);
+      Y.applyUpdate(doc, Y.encodeStateAsUpdate(seedDoc), 'init');
+    } finally {
+      seedDoc.destroy();
+    }
+  }
+
   public initDocument(path: string, initialContent: string): Y.Text {
-    const doc = this.getDoc(path);
+    const isNewDoc = !this.docs.has(path);
+    const doc = this.getDoc(path, { skipAutoSync: true });
     const ytext = doc.getText('codemirror');
 
-    // Tenter de charger un snapshot compacté récent s'il existe dans .knit/snapshots/
-    if (isTauriEnvironment() && vaultStore.vaultPath && ytext.length === 0) {
+    if (ytext.length === 0 && initialContent.length > 0) {
+      this.seedInitialContent(doc, initialContent);
+    } else if (ytext.length === 0 && isTauriEnvironment() && vaultStore.vaultPath) {
       invoke<DocSnapshot | null>('load_latest_doc_snapshot', {
         vaultPath: vaultStore.vaultPath,
         docId: path,
@@ -275,11 +391,12 @@ export class CRDTManager {
         .catch(() => {});
     }
 
-    if (ytext.length === 0 && initialContent.length > 0) {
-      doc.transact(() => {
-        ytext.insert(0, initialContent);
-      }, 'init');
+    // Envoyer SyncStep1 APRÈS insertion locale pour éviter la duplication sur fusion P2P
+    if (isNewDoc && networkStore.isNetworkActive) {
+      const stateVector = Y.encodeStateVector(doc);
+      void networkStore.sendSyncRequest(path, stateVector);
     }
+
     return ytext;
   }
 
@@ -290,18 +407,32 @@ export class CRDTManager {
   }
 
   /**
-   * Applique une modification externe (provenant du File Watcher / Agent IA)
-   * sous forme de diff granulaire dans la transaction Yjs pour préserver le curseur de l'utilisateur.
+   * Applique une modification locale provenant d'une vue non-éditeur (Kanban, Table, Canvas, Agenda, Slides)
+   * ou du File Watcher en diff granulaire Yjs, assurant la diffusion P2P bidirectionnelle.
    */
-  public applyExternalContent(path: string, newContent: string): boolean {
-    const doc = this.docs.get(path);
-    if (!doc) return false;
+  public applyLocalContent(
+    path: string,
+    newContent: string,
+    origin: 'view-edit' | 'external-fs' = 'view-edit'
+  ): boolean {
+    let doc = this.docs.get(path);
+    if (!doc) {
+      if (origin === 'external-fs') return false;
+      const prev = vaultStore.getCachedContent(path) ?? '';
+      if (prev.length > 0 && prev !== newContent) {
+        this.initDocument(path, prev);
+      } else {
+        this.getDoc(path);
+      }
+      doc = this.docs.get(path);
+      if (!doc) return false;
+    }
 
     const ytext = doc.getText('codemirror');
     const currentText = ytext.toString();
 
     if (currentText === newContent) {
-      return false; // Contenu identique, aucun diff nécessaire
+      return false;
     }
 
     const diffs = diff(currentText, newContent);
@@ -318,9 +449,17 @@ export class CRDTManager {
           index += text.length;
         }
       }
-    }, 'external-fs');
+    }, origin);
 
     return true;
+  }
+
+  /**
+   * Applique une modification externe (provenant du File Watcher / Agent IA)
+   * sous forme de diff granulaire dans la transaction Yjs pour préserver le curseur de l'utilisateur.
+   */
+  public applyExternalContent(path: string, newContent: string): boolean {
+    return this.applyLocalContent(path, newContent, 'external-fs');
   }
 
   public subscribe(path: string, listener: (content: string) => void): () => void {
@@ -345,6 +484,11 @@ export class CRDTManager {
   }
 
   public removeDoc(path: string) {
+    const timer = this.diskFlushTimers.get(path);
+    if (timer) {
+      clearTimeout(timer);
+      this.diskFlushTimers.delete(path);
+    }
     const doc = this.docs.get(path);
     if (doc) {
       doc.destroy();
@@ -358,6 +502,25 @@ export class CRDTManager {
     this.fileObservers.delete(path);
     this.opCounts.delete(path);
     this.lruOrder = this.lruOrder.filter((p) => p !== path);
+  }
+
+  /** Purge complète lors d'une fermeture ou bascule de coffre (zéro fuite inter-coffres). */
+  public clearAll() {
+    for (const timer of this.diskFlushTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.diskFlushTimers.clear();
+    for (const doc of this.docs.values()) {
+      doc.destroy();
+    }
+    this.docs.clear();
+    for (const awareness of this.awarenessMap.values()) {
+      awareness.destroy();
+    }
+    this.awarenessMap.clear();
+    this.fileObservers.clear();
+    this.opCounts.clear();
+    this.lruOrder = [];
   }
 }
 

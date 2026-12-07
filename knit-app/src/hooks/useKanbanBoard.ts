@@ -50,8 +50,8 @@ export function useKanbanBoard({
   const boardRef = useRef<KanbanBoard>(board);
   const lastSerializedRef = useRef<string>(activeFileContent);
 
-  // Historique des contenus sérialisés localement pour neutraliser l'écho du file watcher disque
-  const internalSavedHashesRef = useRef<Set<string>>(new Set());
+  // Dernier contenu auto-sauvegardé (one-shot) pour neutraliser l'écho du file watcher sans bloquer undo/revert
+  const lastSelfSavedRef = useRef<string | null>(null);
 
   useEffect(() => {
     boardRef.current = board;
@@ -66,11 +66,13 @@ export function useKanbanBoard({
     const normalizedCurrent = normalizeContent(lastSerializedRef.current);
 
     if (normalizedIncoming !== normalizedCurrent) {
-      // Si ce contenu entrant est un écho d'une sauvegarde locale récente, on l'ignore (anti-race condition lors de drags rapides)
-      if (internalSavedHashesRef.current.has(normalizedIncoming)) {
+      // Écho one-shot d'une sauvegarde locale immédiate
+      if (lastSelfSavedRef.current === normalizedIncoming) {
+        lastSelfSavedRef.current = null;
         return;
       }
 
+      lastSelfSavedRef.current = null;
       lastSerializedRef.current = activeFileContent;
       const parsed = computeBoard(activeFileContent, currentPath);
       boardRef.current = parsed;
@@ -87,15 +89,7 @@ export function useKanbanBoard({
 
       // 2. Sérialisation et persistance dans le store et sur disque
       const newMarkdown = serializeKanbanMarkdown(updatedBoard);
-      const normalizedNew = normalizeContent(newMarkdown);
-
-      // Enregistrement dans l'historique des sauvegardes locales pour neutraliser l'écho du file watcher
-      internalSavedHashesRef.current.add(normalizedNew);
-      if (internalSavedHashesRef.current.size > 30) {
-        const first = internalSavedHashesRef.current.values().next().value;
-        if (first) internalSavedHashesRef.current.delete(first);
-      }
-
+      lastSelfSavedRef.current = normalizeContent(newMarkdown);
       lastSerializedRef.current = newMarkdown;
       onUpdateContent(currentPath, newMarkdown);
     },

@@ -1,5 +1,6 @@
 import type { DocType, Tab } from '../types';
-import { detectDocType, fileNameFromPath } from '../utils';
+import { detectDocType } from '../utils/markdownUtils';
+import { fileNameFromPath } from '../utils/treeUtils';
 
 type TabListener = () => void;
 
@@ -337,9 +338,11 @@ class TabStore {
 
     const targetGroup = last.group || 1;
     if (getContent) {
-      getContent(last.path).then((c) => {
-        this.openTab(last.path, false, c, true, last.docType, targetGroup);
-      });
+      getContent(last.path)
+        .then((c) => {
+          this.openTab(last.path, false, c, true, last.docType, targetGroup);
+        })
+        .catch(() => {});
     } else {
       this.openTab(last.path, false, '', true, last.docType, targetGroup);
     }
@@ -383,6 +386,44 @@ class TabStore {
       }
       this.notify();
     }
+  }
+
+  /**
+   * Synchronise le contenu d'un document dans les deux groupes d'onglets
+   * depuis une source externe (P2P CRDT, File Watcher, opération coffre)
+   * sans marquer l'onglet sale ni ré-émettre vers CRDT.
+   */
+  public syncContentFromExternal(
+    idOrPath: string,
+    content: string,
+    opts?: { markClean?: boolean; forceViewMode?: 'visual' | 'source' }
+  ): boolean {
+    let changed = false;
+    const all = [...this.tabs, ...this.group2Tabs];
+    for (const tab of all) {
+      if (tab.id === idOrPath || tab.path === idOrPath) {
+        if (tab.content !== content) {
+          tab.content = content;
+          const newDocType = detectDocType(content, tab.path);
+          if (newDocType !== tab.docType) {
+            tab.docType = newDocType;
+          }
+          changed = true;
+        }
+        if (opts?.forceViewMode && tab.viewMode !== opts.forceViewMode) {
+          tab.viewMode = opts.forceViewMode;
+          changed = true;
+        }
+        if (opts?.markClean && tab.isDirty) {
+          tab.isDirty = false;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      this.notify();
+    }
+    return changed;
   }
 
   public updateContent(id: string, content: string) {
@@ -460,8 +501,16 @@ class TabStore {
       }
     }
 
-    if (this.activeTabId === oldPath) this.activeTabId = newPath;
-    if (this.activeGroup2TabId === oldPath) this.activeGroup2TabId = newPath;
+    if (this.activeTabId === oldPath) {
+      this.activeTabId = newPath;
+    } else if (this.activeTabId && this.activeTabId.startsWith(`${oldPath}/`)) {
+      this.activeTabId = `${newPath}/${this.activeTabId.slice(oldPath.length + 1)}`;
+    }
+    if (this.activeGroup2TabId === oldPath) {
+      this.activeGroup2TabId = newPath;
+    } else if (this.activeGroup2TabId && this.activeGroup2TabId.startsWith(`${oldPath}/`)) {
+      this.activeGroup2TabId = `${newPath}/${this.activeGroup2TabId.slice(oldPath.length + 1)}`;
+    }
 
     if (changed) {
       this.notify();

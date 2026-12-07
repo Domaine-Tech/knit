@@ -40,6 +40,9 @@ class NetworkStore {
   private onRemoteAwarenessListeners: Set<(docId: string, awareness: Uint8Array, fromPeer: string) => void> = new Set();
   private onRemoteSyncRequestListeners: Set<(docId: string, stateVector: Uint8Array, fromPeer: string) => void> = new Set();
   private onRemoteSyncResponseListeners: Set<(docId: string, update: Uint8Array, fromPeer: string) => void> = new Set();
+  private onPeerConnectedListeners: Set<(peer: ConnectedPeerInfo) => void> = new Set();
+  private onPeerDisconnectedListeners: Set<(peerId: string) => void> = new Set();
+  private onIdentityUpdatedListeners: Set<(identity: PeerIdentity) => void> = new Set();
 
   public subscribe(listener: NetworkListener): () => void {
     this.listeners.add(listener);
@@ -80,6 +83,21 @@ class NetworkStore {
   public onRemoteSyncResponse(listener: (docId: string, update: Uint8Array, fromPeer: string) => void): () => void {
     this.onRemoteSyncResponseListeners.add(listener);
     return () => this.onRemoteSyncResponseListeners.delete(listener);
+  }
+
+  public onPeerConnected(listener: (peer: ConnectedPeerInfo) => void): () => void {
+    this.onPeerConnectedListeners.add(listener);
+    return () => this.onPeerConnectedListeners.delete(listener);
+  }
+
+  public onPeerDisconnected(listener: (peerId: string) => void): () => void {
+    this.onPeerDisconnectedListeners.add(listener);
+    return () => this.onPeerDisconnectedListeners.delete(listener);
+  }
+
+  public onIdentityUpdated(listener: (identity: PeerIdentity) => void): () => void {
+    this.onIdentityUpdatedListeners.add(listener);
+    return () => this.onIdentityUpdatedListeners.delete(listener);
   }
 
   /**
@@ -140,6 +158,7 @@ class NetworkStore {
         }
         this.notify();
         this.syncTrayStatus();
+        this.onPeerConnectedListeners.forEach((l) => l(peer));
         toast.info(`Pair connecté : ${peer.display_name} (${peer.initials})`);
         void notifySystem(
           'Knit — nouveau pair',
@@ -159,6 +178,7 @@ class NetworkStore {
         this.peerAvatarDataUrls.delete(peer_id);
         this.notify();
         this.syncTrayStatus();
+        this.onPeerDisconnectedListeners.forEach((l) => l(peer_id));
         if (disconnected) {
           toast.info(`Pair déconnecté : ${disconnected.display_name}`);
         }
@@ -180,8 +200,11 @@ class NetworkStore {
         (event) => {
           const { doc_id, awareness, from_peer } = event.payload;
           const bytes = base64ToUint8Array(awareness);
-          this.activeFileByPeer.set(from_peer, doc_id);
-          this.notify();
+          const prevDoc = this.activeFileByPeer.get(from_peer);
+          if (prevDoc !== doc_id) {
+            this.activeFileByPeer.set(from_peer, doc_id);
+            this.notify();
+          }
           this.onRemoteAwarenessListeners.forEach((l) => l(doc_id, bytes, from_peer));
         }
       );
@@ -453,6 +476,8 @@ class NetworkStore {
       if (this.localIdentity) {
         this.localIdentity.display_name = profile.display_name;
         this.localIdentity.initials = (profile.first_name[0] || 'A') + (profile.last_name[0] || 'N');
+        const updatedIdentity = this.localIdentity;
+        this.onIdentityUpdatedListeners.forEach((l) => l(updatedIdentity));
       }
       if (profile.avatar.type === 'custom') {
         this.avatarDataUrl = await this.loadAvatarBase64(vaultPath);
@@ -521,6 +546,8 @@ class NetworkStore {
     this.currentProfile = profile;
     if (this.localIdentity) {
       this.localIdentity.display_name = profile.display_name;
+      const updatedIdentity = this.localIdentity;
+      this.onIdentityUpdatedListeners.forEach((l) => l(updatedIdentity));
     }
     this.notify();
 

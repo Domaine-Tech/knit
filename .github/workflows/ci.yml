@@ -49,13 +49,16 @@ jobs:
             librsvg2-dev \
             patchelf \
             libssl-dev
+      - name: cargo clippy --workspace
+        run: cargo clippy --workspace
       - name: cargo test --workspace
         run: cargo test --workspace
 
-  # DevSecOps renforcé : audits npm/cargo, licences (cargo-deny), secrets (gitleaks).
+  # DevSecOps renforcé : harnais Antigravity, audits npm/cargo, licences (cargo-deny),
+  # secrets (gitleaks) et SAST (Semgrep).
   # Bloque le tag/Release si critique.
   devsecops:
-    name: DevSecOps (audit + deny + secrets)
+    name: DevSecOps (harness + SAST + audit + deny)
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -75,11 +78,22 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: knit-app/package-lock.json
+
+      - name: Check Antigravity Harness & Token Budget
+        run: |
+          node scripts/check-harness.mjs
+          node .agents/skills/harness-audit/scripts/audit-tokens.mjs
+
       - name: npm audit (high+)
         working-directory: knit-app
         run: |
           npm ci
           npm audit --audit-level=high
+
+      - name: SAST (Semgrep OSS — TS/React/Rust)
+        run: |
+          python3 -m pip install --quiet semgrep
+          semgrep scan --config p/typescript --config p/react --config p/rust --error --quiet knit-app/src knit-core/src
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2

@@ -192,23 +192,19 @@ async function setupWatcher(ops: VaultOps, path: string) {
             scheduleTreeReload();
           }
 
-          // Injection dans Yjs via crdtManager
-          const updated = crdtManager.applyExternalContent(relPath, content);
-          if (updated) {
+          // Injection dans Yjs via crdtManager + synchronisation tous groupes (tabs & group2Tabs)
+          const updatedCrdt = crdtManager.applyExternalContent(relPath, content);
+          const updatedTab = tabStore.syncContentFromExternal(relPath, content, {
+            markClean: true,
+          });
+          if (updatedCrdt || updatedTab) {
             const fileName = relPath.split('/').pop() || relPath;
             toast.info(
               'Synchronisation externe',
               `Fichier "${fileName}" mis à jour par un agent externe`
             );
-
-            // Mettre à jour l'onglet correspondant et le marquer comme propre
-            const tab = tabStore.tabs.find((t) => t.path === relPath);
-            if (tab) {
-              tab.content = content;
-              tab.isDirty = false;
-            }
           }
-          void frontmatterIndex.upsert(ops, relPath);
+          void frontmatterIndex.upsert(ops, relPath, content);
           ops.notify();
         }
       );
@@ -220,8 +216,11 @@ async function setupWatcher(ops: VaultOps, path: string) {
         frontmatterIndex.remove(relPath);
 
         const fileName = relPath.split('/').pop() || relPath;
-        const tab = tabStore.tabs.find((t) => t.path === relPath);
-        if (tab) {
+        const hasOpenTab =
+          tabStore.tabs.some((t) => t.path === relPath) ||
+          tabStore.group2Tabs.some((t) => t.path === relPath);
+        if (hasOpenTab) {
+          tabStore.closeTabsForPath(relPath);
           toast.info('Fichier supprimé', `Le fichier "${fileName}" a été supprimé du disque`);
         }
 
@@ -274,7 +273,9 @@ export async function reloadTree(ops: VaultOps): Promise<void> {
 
 export async function readFile(ops: VaultOps, relPath: string): Promise<string> {
     if (!isTauriEnvironment() || isVirtualDemoVault(ops)) {
-      const tab = tabStore.tabs.find((t) => t.path === relPath);
+      const tab =
+        tabStore.tabs.find((t) => t.path === relPath) ||
+        tabStore.group2Tabs.find((t) => t.path === relPath);
       // Ne pas écraser une édition locale non sauvegardée
       if (tab?.isDirty && relPath in ops.localContents) {
         return ops.localContents[relPath];
@@ -313,11 +314,10 @@ export async function writeFile(ops: VaultOps, relPath: string, content: string)
       return;
     }
 
-    ops.localContents[relPath] = content;
-
     if (!isTauriEnvironment() || isVirtualDemoVault(ops)) {
+      ops.localContents[relPath] = content;
       tabStore.markClean(relPath);
-      void frontmatterIndex.upsert(ops, relPath);
+      void frontmatterIndex.upsert(ops, relPath, content);
       return;
     }
 
@@ -327,8 +327,9 @@ export async function writeFile(ops: VaultOps, relPath: string, content: string)
       content,
     });
 
+    ops.localContents[relPath] = content;
     tabStore.markClean(relPath);
-    void frontmatterIndex.upsert(ops, relPath);
+    void frontmatterIndex.upsert(ops, relPath, content);
   }
 
 export async function createFile(ops: VaultOps, relPath: string, initialContent: string = ''): Promise<void> {

@@ -9,6 +9,7 @@ pub async fn start_vault_watcher(
     state: tauri::State<'_, AppState>,
     vault_path: String,
 ) -> Result<(), String> {
+    state.guard.clear();
     let path = Path::new(&vault_path);
     let guard = state.guard.clone();
     let app_handle = app.clone();
@@ -46,7 +47,10 @@ pub async fn start_vault_watcher(
 
 #[tauri::command]
 pub async fn stop_vault_watcher(state: tauri::State<'_, AppState>) -> Result<(), String> {
-    let mut lock = state.watcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    *lock = None;
+    {
+        let mut lock = state.watcher.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *lock = None;
+    }
+    state.guard.clear();
     Ok(())
 }

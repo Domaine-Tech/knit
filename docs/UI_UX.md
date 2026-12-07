@@ -1,6 +1,9 @@
 # 🎨 UI/UX — Design System
 
-> Simple, arrondie, pas gadget. Pas de look « généré par une IA ».
+> **TL;DR** : Spécification complète du Design System Knit (55 Ko — **lire par sections ciblées uniquement**).
+> Tokens CSS (`--knit-hue`, noirs mats `#141414`/`#1E1E1E`), palette déterministe 10 pairs P2P, formulaires `forms.css`, `KnitSelect`, menus contextuels et tooltips.
+> Les invariants quotidiens sont déjà injectés sur `*.{tsx,css}` via `.agents/rules/ui-ux-collab.md` (notamment **Zéro Émoji UI**).
+> Consulter ce fichier uniquement pour créer un nouveau composant système, thème ou pattern d'interaction inédit.
 
 ---
 

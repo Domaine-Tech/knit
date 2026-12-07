@@ -10,13 +10,15 @@ use crate::vault::identity::{
     PeerProfileSummary, UserProfile,
 };
 use crate::watcher::guard::WriteGuard;
-use iroh::endpoint::Connection;
+use iroh::endpoint::{Connection, QuicTransportConfig, VarInt};
 use iroh::{Endpoint, EndpointAddr, PublicKey, SecretKey};
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, AtomicU64};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::sync::{broadcast, mpsc, Mutex, RwLock};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -79,10 +81,13 @@ pub enum RemoteNetworkEvent {
 }
 
 pub(crate) struct PeerSession {
+    pub(crate) session_id: u64,
+    pub(crate) conn: Connection,
     pub(crate) info: ConnectedPeerInfo,
     pub(crate) endpoint_addr: Option<EndpointAddr>,
     pub(crate) send_tx: mpsc::Sender<KnitSyncMessage>,
     pub(crate) last_ping_sent: Arc<Mutex<Option<Instant>>>,
+    pub(crate) missed_pongs: Arc<AtomicU32>,
 }
 
 pub struct KnitNetworkNode {
@@ -97,7 +102,10 @@ pub struct KnitNetworkNode {
     pub lan_only: bool,
     /// PIN LAN éphémère à 6 chiffres (B-017b).
     pub pin_code: Arc<RwLock<Option<String>>>,
+    pub(crate) next_session_id: Arc<AtomicU64>,
     pub(crate) active_peers: Arc<RwLock<HashMap<PublicKey, PeerSession>>>,
+    pub(crate) known_peers: Arc<RwLock<HashMap<PublicKey, EndpointAddr>>>,
+    pub(crate) reconnect_in_flight: Arc<RwLock<HashSet<PublicKey>>>,
     pub(crate) events_tx: broadcast::Sender<RemoteNetworkEvent>,
     pub(crate) mdns: Arc<Mutex<Option<MdnsService>>>,
     pub(crate) is_running: Arc<RwLock<bool>>,
@@ -121,6 +129,11 @@ impl KnitNetworkNode {
         let identity = PeerIdentity::from_public_key(&pubkey, display_name);
         let profile = load_or_create_profile(vault_root, display_name)?;
 
+        let transport_cfg = QuicTransportConfig::builder()
+            .keep_alive_interval(Duration::from_secs(5))
+            .max_idle_timeout(Some(VarInt::from_u32(45_000).into()))
+            .build();
+
         // Liaison de l'endpoint Iroh : relays N0 ou mode air-gap LAN
         let builder = if lan_only {
             Endpoint::builder(iroh::endpoint::presets::N0DisableRelay)
@@ -128,6 +141,7 @@ impl KnitNetworkNode {
             Endpoint::builder(iroh::endpoint::presets::N0)
         };
         let endpoint = builder
+            .transport_config(transport_cfg)
             .secret_key(secret_key.clone())
             .alpns(vec![ALPN_SYNC.to_vec(), ALPN_BLOBS.to_vec()])
             .bind()
@@ -147,7 +161,10 @@ impl KnitNetworkNode {
             guard,
             lan_only,
             pin_code: Arc::new(RwLock::new(Some(pin_code.clone()))),
+            next_session_id: Arc::new(AtomicU64::new(1)),
             active_peers: Arc::new(RwLock::new(HashMap::new())),
+            known_peers: Arc::new(RwLock::new(HashMap::new())),
+            reconnect_in_flight: Arc::new(RwLock::new(HashSet::new())),
             events_tx,
             mdns: Arc::new(Mutex::new(None)),
             is_running: Arc::new(RwLock::new(true)),
@@ -164,6 +181,12 @@ impl KnitNetworkNode {
         let ping_node = node.clone();
         tokio::spawn(async move {
             ping_node.heartbeat_loop().await;
+        });
+
+        // 3. Démarrer la boucle de reconnexion automatique avec backoff
+        let reconnect_node = node.clone();
+        tokio::spawn(async move {
+            reconnect_node.reconnect_loop().await;
         });
 
         // 3. Activer mDNS pour la découverte LAN si demandé
@@ -187,12 +210,18 @@ impl KnitNetworkNode {
                 let lan_peers_cache = node.lan_peers.clone();
 
                 tokio::spawn(async move {
-                    while let Ok(peer) = lan_rx.recv().await {
-                        {
-                            let mut cache = lan_peers_cache.write().await;
-                            cache.insert(peer.peer_id.clone(), peer.clone());
+                    loop {
+                        match lan_rx.recv().await {
+                            Ok(peer) => {
+                                {
+                                    let mut cache = lan_peers_cache.write().await;
+                                    cache.insert(peer.peer_id.clone(), peer.clone());
+                                }
+                                let _ = events_tx_clone.send(RemoteNetworkEvent::LanPeerDiscovered(peer));
+                            }
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(broadcast::error::RecvError::Closed) => break,
                         }
-                        let _ = events_tx_clone.send(RemoteNetworkEvent::LanPeerDiscovered(peer));
                     }
                 });
 
@@ -353,19 +382,23 @@ impl KnitNetworkNode {
 
         for (peer_key, addr_opt) in peer_targets {
             let target_addr = addr_opt.unwrap_or_else(|| EndpointAddr::new(peer_key));
-            let conn_res = self
-                .endpoint
-                .connect(target_addr, ALPN_BLOBS)
-                .await;
+            let conn_res = tokio::time::timeout(
+                Duration::from_secs(8),
+                self.endpoint.connect(target_addr, ALPN_BLOBS),
+            )
+            .await;
 
             let conn: Connection = match conn_res {
-                Ok(c) => c,
-                Err(_) => continue,
+                Ok(Ok(c)) => c,
+                _ => continue,
             };
 
             let (mut send, mut recv) = match conn.open_bi().await {
                 Ok(streams) => streams,
-                Err(_) => continue,
+                Err(_) => {
+                    conn.close(0u32.into(), b"blob_open_err");
+                    continue;
+                }
             };
 
             let req = BlobMessage::RequestBlob {
@@ -374,10 +407,13 @@ impl KnitNetworkNode {
             };
 
             if write_blob_frame(&mut send, &req).await.is_err() {
+                conn.close(0u32.into(), b"blob_write_err");
                 continue;
             }
 
-            if let Ok(BlobMessage::ResponseBlob { blake3_hash: received_hash, rel_path: target_rel, data }) = read_blob_frame(&mut recv).await {
+            if let Ok(Ok(BlobMessage::ResponseBlob { blake3_hash: received_hash, rel_path: target_rel, data })) =
+                tokio::time::timeout(Duration::from_secs(20), read_blob_frame(&mut recv)).await
+            {
                 if received_hash == blake3_hash
                     && store_verified_blob(
                         &self.vault_root,
@@ -391,13 +427,94 @@ impl KnitNetworkNode {
                         rel_path: target_rel,
                         from_peer: peer_key.to_string(),
                     });
-
+                    conn.close(0u32.into(), b"blob_done");
                     return Ok(true);
                 }
             }
+            conn.close(0u32.into(), b"blob_not_found");
         }
 
         Ok(false)
+    }
+
+    /// Reconnexion automatique avec backoff exponentiel (2s -> 30s) vers les pairs connus déconnectés.
+    pub(crate) async fn reconnect_loop(self: Arc<Self>) {
+        let mut backoff_secs: HashMap<PublicKey, u64> = HashMap::new();
+        let mut next_attempt: HashMap<PublicKey, Instant> = HashMap::new();
+        let mut interval = tokio::time::interval(Duration::from_secs(5));
+
+        while *self.is_running.read().await {
+            interval.tick().await;
+            if !*self.is_running.read().await {
+                break;
+            }
+
+            let candidates: Vec<(PublicKey, EndpointAddr)> = {
+                let active = self.active_peers.read().await;
+                let known = self.known_peers.read().await;
+                let in_flight = self.reconnect_in_flight.read().await;
+                let now = Instant::now();
+                known
+                    .iter()
+                    .filter(|(k, _)| {
+                        !active.contains_key(*k)
+                            && !in_flight.contains(*k)
+                            && next_attempt.get(*k).is_none_or(|t| now >= *t)
+                    })
+                    .map(|(k, addr)| (*k, addr.clone()))
+                    .collect()
+            };
+
+            // Reset backoff for already connected peers
+            {
+                let active = self.active_peers.read().await;
+                for key in active.keys() {
+                    backoff_secs.remove(key);
+                    next_attempt.remove(key);
+                }
+            }
+
+            for (peer_key, addr) in candidates {
+                let current_delay = backoff_secs.get(&peer_key).copied().unwrap_or(2);
+                let next_delay = (current_delay * 2).min(30);
+                backoff_secs.insert(peer_key, next_delay);
+                next_attempt.insert(peer_key, Instant::now() + Duration::from_secs(current_delay));
+
+                {
+                    let mut in_flight = self.reconnect_in_flight.write().await;
+                    in_flight.insert(peer_key);
+                }
+
+                let node = self.clone();
+                tokio::spawn(async move {
+                    if *node.is_running.read().await {
+                        if let Ok(Ok(conn)) = tokio::time::timeout(
+                            Duration::from_secs(8),
+                            node.endpoint.connect(addr.clone(), ALPN_SYNC),
+                        )
+                        .await
+                        {
+                            if let Ok((send_stream, recv_stream)) = conn.open_bi().await {
+                                let _ = node
+                                    .setup_peer_session(
+                                        peer_key,
+                                        conn,
+                                        send_stream,
+                                        recv_stream,
+                                        true,
+                                        Some(addr),
+                                    )
+                                    .await;
+                            } else {
+                                conn.close(0u32.into(), b"reconnect_open_err");
+                            }
+                        }
+                    }
+                    let mut in_flight = node.reconnect_in_flight.write().await;
+                    in_flight.remove(&peer_key);
+                });
+            }
+        }
     }
 
     /// Arrête proprement le nœud réseau
@@ -407,21 +524,33 @@ impl KnitNetworkNode {
             *running = false;
         }
 
+        {
+            let mut known = self.known_peers.write().await;
+            known.clear();
+        }
+        {
+            let mut lan = self.lan_peers.write().await;
+            lan.clear();
+        }
+        {
+            let mut active = self.active_peers.write().await;
+            for (_, session) in active.drain() {
+                session.conn.close(0u32.into(), b"node_stop");
+            }
+        }
+
         let mut lock = self.mdns.lock().await;
         if let Some(mdns) = lock.take() {
             let _ = mdns.unregister();
         }
+
+        self.endpoint.close().await;
     }
 }
 
 /// Génère un code PIN LAN à 6 chiffres (100000–999999).
 fn generate_lan_pin() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let n = 100_000 + (nanos % 900_000) as u32;
+    let n: u32 = rand::rng().random_range(100_000..=999_999);
     format!("{n:06}")
 }
 
@@ -697,6 +826,40 @@ mod tests {
         assert!(cached_path.exists());
         let read_bytes = std::fs::read(&cached_path).expect("read cached avatar");
         assert_eq!(read_bytes, avatar_bytes);
+
+        node1.stop().await;
+        node2.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_session_cleanup_generation_guard() {
+        let dir1 = tempdir().expect("tempdir 1");
+        let dir2 = tempdir().expect("tempdir 2");
+
+        let node1 = KnitNetworkNode::start(dir1.path(), "N1", Some("V"), WriteGuard::new(), false, false)
+            .await
+            .expect("start 1");
+        let node2 = KnitNetworkNode::start(dir2.path(), "N2", Some("V"), WriteGuard::new(), false, false)
+            .await
+            .expect("start 2");
+
+        let ticket = node1.get_invitation_code().expect("ticket");
+        node2.connect_by_ticket(&ticket).await.expect("connect");
+
+        let peers = node2.get_connected_peers().await;
+        assert_eq!(peers.len(), 1);
+
+        // Un cleanup tardif avec un mauvais session_id ne doit pas évincer la session active
+        let remote_pubkey = node1.endpoint.id();
+        node2
+            .cleanup_peer_session(remote_pubkey, 999_999, &node1.identity.peer_id)
+            .await;
+
+        assert_eq!(
+            node2.get_connected_peers().await.len(),
+            1,
+            "Un session_id obsolète ne doit pas supprimer la session courante"
+        );
 
         node1.stop().await;
         node2.stop().await;

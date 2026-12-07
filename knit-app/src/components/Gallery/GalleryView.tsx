@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { vaultStore } from '../../stores/vaultStore';
 import { resolveAssetUrl } from '../../utils/assetUrl';
 import {
@@ -34,9 +34,18 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
 }) => {
   const { isDebugActive, toggleDebug } = useDebugMode();
   const hoverPreview = useDelayedHoverPreview(200);
+  const [indexTick, setIndexTick] = useState(0);
+
+  useEffect(() => {
+    return vaultStore.subscribeFrontmatterIndex(() => {
+      setIndexTick((t) => t + 1);
+    });
+  }, []);
+
   const { cards, source } = useMemo(
     () => parseGalleryItems(content, path, vaultStore.listIndexedFiles('', 'title', 50)),
-    [content, path]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [content, path, indexTick]
   );
   const fm = useMemo(() => parseSimpleFrontmatter(content).fields, [content]);
   const title = fm.title || fm.titre || fileStem(path) || 'Galerie';

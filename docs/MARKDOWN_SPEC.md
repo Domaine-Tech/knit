@@ -1,7 +1,9 @@
 # 📝 Spécification Markdown & Propriétés YAML de Knit
 
-> **Standard de données de Knit** : 100% Markdown pur (CommonMark / GFM) avec métadonnées Frontmatter YAML.  
-> Aucune base de données propriétaire, interopérabilité totale avec Obsidian, VS Code, Git et Yjs.
+> **TL;DR** : Spécification officielle du format de coffre Knit (100 % CommonMark/GFM pur + YAML Frontmatter, zéro BDD propriétaire).
+> Définit les 7 vues Doc-Driven (`type: note|kanban|table|calendar|canvas|slides|gallery`), les 7 statuts de tâches B-054 et métadonnées inline (`!p1..3`, `@date`, `@collab`).
+> Détaille au §7 les 4 blocs dynamiques projetés en mémoire (`knit-toc`, `knit-files`, `knit-query`, `knit-tasks`).
+> Lire par section ciblée avant toute modification d'un parseur Markdown, widget Live Preview ou template `demo_vault/`.
 
 ---
 

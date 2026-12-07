@@ -3,7 +3,6 @@ import { toast } from './toastStore';
 import { historyStore } from './historyStore';
 import { tabStore } from './tabStore';
 import {
-  detectDocType,
   docTypeLabel,
   extractKanbanFiles,
   createDefaultKanbanMarkdown,
@@ -267,11 +266,11 @@ export async function updateTaskStatus(ops: VaultOps, relPath: string, newStatus
     });
 
     const updatedContent = await ops.readFile(relPath);
-    const tab = tabStore.tabs.find((t) => t.path === relPath);
-    if (tab) {
-      tab.content = updatedContent;
-      tab.isDirty = false;
-    }
+    const { crdtManager } = await import('../crdt/crdtManager');
+    crdtManager.applyLocalContent(relPath, updatedContent, 'view-edit');
+    tabStore.syncContentFromExternal(relPath, updatedContent, { markClean: true });
+    const { frontmatterIndex } = await import('./frontmatterIndex');
+    void frontmatterIndex.upsert(ops, relPath, updatedContent);
     ops.notify();
   }
 
@@ -371,7 +370,7 @@ export async function getSuggestIndex(ops: VaultOps): Promise<SuggestIndexData> 
     // B-057 : projection mémoire de l'index unifié (hydraté par frontmatterIndex.rebuild).
     const { frontmatterIndex } = await import('./frontmatterIndex');
     const cached = frontmatterIndex.getSuggestData();
-    if (cached.docs.length > 0 || frontmatterIndex.getVersion() > 0) {
+    if (cached.docs.length > 0 || frontmatterIndex.getGeneration() > 0) {
       return cached;
     }
 
@@ -453,26 +452,21 @@ export async function convertDocumentType(
       newContent = await ops.updateFrontmatter(newContent, 'type', 'note');
     }
 
+    const { crdtManager } = await import('../crdt/crdtManager');
+    crdtManager.applyLocalContent(relPath, newContent, 'view-edit');
     await ops.writeFile(relPath, newContent);
-
-    const tab = tabStore.tabs.find((t) => t.path === relPath);
-    if (tab) {
-      tab.content = newContent;
-      tab.docType = targetType;
-      tab.viewMode = 'visual';
-      tabStore.notify();
-    }
+    tabStore.syncContentFromExternal(relPath, newContent, {
+      markClean: true,
+      forceViewMode: 'visual',
+    });
 
     historyStore.push({
       id: `convert-${Date.now()}`,
       description: `Conversion en ${docTypeLabel(targetType)}`,
       undo: async () => {
+        crdtManager.applyLocalContent(relPath, originalContent, 'view-edit');
         await ops.writeFile(relPath, originalContent);
-        if (tab) {
-          tab.content = originalContent;
-          tab.docType = detectDocType(originalContent, relPath);
-          tabStore.notify();
-        }
+        tabStore.syncContentFromExternal(relPath, originalContent, { markClean: true });
       },
     });
 
@@ -480,12 +474,9 @@ export async function convertDocumentType(
       'Type de document converti',
       `Fichier configuré en ${docTypeLabel(targetType)}`,
       async () => {
+        crdtManager.applyLocalContent(relPath, originalContent, 'view-edit');
         await ops.writeFile(relPath, originalContent);
-        if (tab) {
-          tab.content = originalContent;
-          tab.docType = detectDocType(originalContent, relPath);
-          tabStore.notify();
-        }
+        tabStore.syncContentFromExternal(relPath, originalContent, { markClean: true });
       }
     );
   }

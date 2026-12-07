@@ -63,7 +63,7 @@ jobs:
           if gh release view "${TAG}" >/dev/null 2>&1; then
             echo "Release ${TAG} already exists."
           else
-            NOTES=$'Voir le changelog dans versions/.\nArtefacts signes Minisign - latest.json pour l auto-updater.'
+            NOTES=$'Voir le changelog dans docs/versions/.\nArtefacts signes Minisign - latest.json pour l auto-updater.'
             # Publiée (pas draft) : /releases/latest/download/latest.json doit être accessible à l'updater.
             gh release create "${TAG}" --title "Knit ${TAG}" --notes "${NOTES}"
             echo "Release ${TAG} created (published)."
@@ -136,7 +136,7 @@ jobs:
           tagName: ${{ needs.meta.outputs.tag }}
           releaseName: 'Knit ${{ needs.meta.outputs.tag }}'
           releaseBody: |
-            Voir le changelog dans `versions/`.
+            Voir le changelog dans `docs/versions/`.
             Artefacts signes Minisign — `latest.json` pour l'auto-updater.
           # false : canal updater (/releases/latest/) ignore les drafts
           releaseDraft: false

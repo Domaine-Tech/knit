@@ -59,12 +59,14 @@ export function useCalendarIndex(debounceMs = 400): {
     };
 
     void load();
-    const unsub = vaultStore.subscribe(scheduleLoad);
+    const unsubVault = vaultStore.subscribe(scheduleLoad);
+    const unsubIndex = vaultStore.subscribeFrontmatterIndex(scheduleLoad);
 
     return () => {
       alive = false;
       requestIdRef.current += 1;
-      unsub();
+      unsubVault();
+      unsubIndex();
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
   }, [debounceMs]);

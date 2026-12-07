@@ -4,6 +4,7 @@ import { ErrorBoundary } from '../Common/ErrorBoundary';
 import { vaultStore } from '../../stores/vaultStore';
 import { tabStore } from '../../stores/tabStore';
 import { toast } from '../../stores/toastStore';
+import { crdtManager } from '../../crdt';
 import type { Tab } from '../../types';
 import { DocTypeViewRouter } from './DocTypeViewRouter';
 
@@ -133,9 +134,12 @@ export const DocumentPane: React.FC<DocumentPaneProps> = ({
   };
 
   const persistContent = async (path: string, content: string) => {
+    const targetPath = path || tab.path;
     try {
-      tabStore.updateContent(tab.id, content);
-      await vaultStore.writeFile(path || tab.path, content);
+      crdtManager.applyLocalContent(targetPath, content, 'view-edit');
+      tabStore.syncContentFromExternal(targetPath, content, { markClean: false });
+      await vaultStore.writeFile(targetPath, content);
+      tabStore.markClean(targetPath);
     } catch (err: unknown) {
       console.error('Erreur sauvegarde document:', err);
       toast.error('Erreur de sauvegarde', String(err));

@@ -277,6 +277,7 @@ class VaultStore {
     }
     this._mockTrash = {};
     frontmatterIndex.clear();
+    crdtManager.clearAll();
     if (opts.clearLast) vaultRegistry.clearLast();
     this.notify();
 
@@ -344,6 +345,10 @@ class VaultStore {
 
   public reloadTree(): Promise<void> {
     return reloadTree(this.ops);
+  }
+
+  public getCachedContent(relPath: string): string | undefined {
+    return this.localContents[relPath];
   }
 
   public readFile(relPath: string): Promise<string> {
@@ -555,10 +560,9 @@ class VaultStore {
     const updated = frontmatterIndex.toggleTaskInContent(content, lineIndex, nextStatus);
     if (updated === null) return false;
 
-    if (existing && existing.length > 0) {
-      crdtManager.applyExternalContent(relPath, updated);
-    }
+    crdtManager.applyLocalContent(relPath, updated, 'view-edit');
     await this.writeFile(relPath, updated);
+    tabStore.syncContentFromExternal(relPath, updated, { markClean: true });
     return true;
   }
 }

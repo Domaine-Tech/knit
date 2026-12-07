@@ -20,6 +20,7 @@ export interface DocSnapshot {
 }
 
 export interface AwarenessUserState {
+  peerId?: string;
   name: string;
   color: string;
   initials: string;
@@ -37,4 +38,5 @@ export type CRDTOperationOrigin =
   | 'init'
   | 'snapshot-load'
   | 'external-fs'
+  | 'view-edit'
   | 'local';
