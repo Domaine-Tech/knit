@@ -31,4 +31,4 @@
 - [x] Sprint 10 livré. Sources **1.2.0**. Push `main` pour le tag CI.
 - [ ] Vérifier la Release GitHub **v1.2.0** (job `tag-if-needed`).
 - [ ] Tester l'updater in-app 1.1.x → **1.2.0** après la Release.
-- [ ] Suivre le bump `tauri-plugin-updater` (lever les ignores zip).
+- [x] Suivre le bump `tauri-plugin-updater` (lever les ignores zip — résolu en 2.14.1 / zip 9.9.0).

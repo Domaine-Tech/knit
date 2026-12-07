@@ -1,8 +1,3 @@
-# Ignorés tant que tauri-plugin-updater force zip ^4 (revue 2026-10-25).
-# Suivi : https://github.com/tauri-apps/plugins-workspace
+# Aucune vulnérabilité ignorée depuis le bump tauri-plugin-updater 2.14.1 (zip 9.9.0).
 [advisories]
-ignore = [
-    "RUSTSEC-2026-0367",
-    "RUSTSEC-2026-0368",
-    "RUSTSEC-2026-0369",
-]
+ignore = []

@@ -10,13 +10,8 @@ yanked = "warn"
 # "workspace" = seulement nos crates ; transitifs unmaintained/unsound = warn via cargo audit.
 unmaintained = "workspace"
 unsound = "workspace"
-# Ignore uniquement avec justification + suivi upstream (revue 2026-10-25).
-ignore = [
-    # zip 4.x imposé par tauri-plugin-updater ^2 — fix upstream >= zip 9.
-    { id = "RUSTSEC-2026-0367", reason = "Transitif tauri-plugin-updater (zip ^4) ; attendre bump Tauri" },
-    { id = "RUSTSEC-2026-0368", reason = "Transitif tauri-plugin-updater (zip ^4) ; attendre bump Tauri" },
-    { id = "RUSTSEC-2026-0369", reason = "Transitif tauri-plugin-updater (zip ^4) ; attendre bump Tauri" },
-]
+# Aucune vulnérabilité ignorée depuis le bump tauri-plugin-updater 2.14.1 (zip 9.9.0).
+ignore = []
 
 [licenses]
 confidence-threshold = 0.8
