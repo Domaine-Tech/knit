@@ -24,30 +24,25 @@ mod tests {
     use super::path::is_vault_visible_file;
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
-    fn temp_vault(label: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!("knit-tree-{}-{}", label, nanos));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("temp vault");
-        dir
+    fn temp_vault(label: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("knit-tree-{label}-"))
+            .tempdir()
+            .expect("temp vault")
     }
 
     #[test]
     fn tree_includes_markdown_and_media_under_assets() {
-        let root = temp_vault("media");
+        let tmp = temp_vault("media");
+        let root = tmp.path();
         fs::create_dir_all(root.join("assets")).unwrap();
         fs::write(root.join("note.md"), "# hi\n").unwrap();
         fs::write(root.join("assets").join("logo.svg"), "<svg></svg>").unwrap();
         fs::write(root.join("assets").join("shot.png"), [0u8; 8]).unwrap();
         fs::write(root.join("secret.bin"), [1u8; 4]).unwrap();
 
-        let tree = read_vault_tree(&root).expect("tree");
+        let tree = read_vault_tree(root).expect("tree");
         let names: Vec<&str> = tree.iter().map(|n| n.name.as_str()).collect();
         assert!(names.contains(&"note.md"));
         assert!(names.contains(&"assets"));
@@ -57,8 +52,6 @@ mod tests {
         let media: Vec<&str> = assets.children.iter().map(|c| c.name.as_str()).collect();
         assert!(media.contains(&"logo.svg"));
         assert!(media.contains(&"shot.png"));
-
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -75,7 +68,8 @@ mod tests {
     fn tree_lists_dot_meta_including_knit_folder() {
         use crate::vault::walk::{is_always_excluded_name, is_watcher_ignored_name};
 
-        let root = temp_vault("dots");
+        let tmp = temp_vault("dots");
+        let root = tmp.path();
         fs::write(root.join("note.md"), "# hi\n").unwrap();
         fs::write(root.join(".knitshare"), "name: t\n").unwrap();
         fs::create_dir_all(root.join(".cursor").join("rules")).unwrap();
@@ -86,7 +80,7 @@ mod tests {
         fs::create_dir_all(root.join("node_modules")).unwrap();
         fs::write(root.join("node_modules").join("x.md"), "# no\n").unwrap();
 
-        let tree = read_vault_tree(&root).expect("tree");
+        let tree = read_vault_tree(root).expect("tree");
         let names: Vec<&str> = tree.iter().map(|n| n.name.as_str()).collect();
         assert!(names.contains(&"note.md"));
         assert!(names.contains(&".knitshare"));
@@ -100,7 +94,5 @@ mod tests {
         let knit_names: Vec<&str> = knit.children.iter().map(|c| c.name.as_str()).collect();
         assert!(knit_names.contains(&"AI_MEMORY.md"));
         assert!(knit_names.contains(&"config.yaml"));
-
-        let _ = fs::remove_dir_all(&root);
     }
 }

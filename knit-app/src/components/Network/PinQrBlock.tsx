@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { DuotoneIcon } from '../Icons/DuotoneIcon';
-import { buildQrSvg } from '../../utils/qrSvg';
+import { buildQrVector } from '../../utils/qrSvg';
 
 export interface PinQrBlockProps {
   pinCode: string | null | undefined;
@@ -31,12 +31,12 @@ export const PinQrBlock: React.FC<PinQrBlockProps> = ({
   showQrCaption = false,
   caption,
 }) => {
-  const qrSvg = useMemo(() => {
+  const qrVector = useMemo(() => {
     const payload = pinCode || qrFallbackPayload;
-    return payload ? buildQrSvg(payload, qrSize) : '';
-  }, [pinCode, qrFallbackPayload, qrSize]);
+    return payload ? buildQrVector(payload) : null;
+  }, [pinCode, qrFallbackPayload]);
 
-  if (!pinCode && !qrSvg) return null;
+  if (!pinCode && !qrVector) return null;
 
   return (
     <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
@@ -88,7 +88,7 @@ export const PinQrBlock: React.FC<PinQrBlockProps> = ({
           )}
         </div>
       )}
-      {qrSvg && (
+      {qrVector && (
         <div
           style={{
             color: 'var(--knit-text)',
@@ -100,7 +100,16 @@ export const PinQrBlock: React.FC<PinQrBlockProps> = ({
           }}
           data-tooltip="QR du PIN LAN"
         >
-          <div dangerouslySetInnerHTML={{ __html: qrSvg }} />
+          <svg
+            width={qrSize}
+            height={qrSize}
+            viewBox={`0 0 ${qrVector.size} ${qrVector.size}`}
+            role="img"
+            aria-label="QR Code"
+            shapeRendering="crispEdges"
+          >
+            <path d={qrVector.pathData} fill="currentColor" />
+          </svg>
           {showQrCaption && (
             <span style={{ fontSize: 11, color: 'var(--knit-text-muted)' }}>
               QR du PIN LAN (scannable)

@@ -262,23 +262,20 @@ pub fn resolve_vault_path(path: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
-    fn temp_dir(label: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!("knit-init-{label}-{nanos}"));
-        let _ = fs::remove_dir_all(&dir);
-        dir
+    fn temp_dir(label: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("knit-init-{label}-"))
+            .tempdir()
+            .expect("tempdir")
     }
 
     #[test]
     fn init_creates_layout_and_ai_kit() {
-        let root = temp_dir("full");
+        let tmp = temp_dir("full");
+        let root = tmp.path();
         let result = init_vault(
-            &root,
+            root,
             &InitVaultOptions {
                 vault_name: "Test Vault".into(),
                 create_default_structure: true,
@@ -307,32 +304,31 @@ mod tests {
 
         let share = fs::read_to_string(root.join(".knitshare")).unwrap();
         assert!(share.contains("nom: \"Test Vault\""));
-
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn init_refuses_existing_vault() {
-        let root = temp_dir("dup");
-        init_vault(&root, &InitVaultOptions::default()).unwrap();
-        let err = init_vault(&root, &InitVaultOptions::default());
+        let tmp = temp_dir("dup");
+        let root = tmp.path();
+        init_vault(root, &InitVaultOptions::default()).unwrap();
+        let err = init_vault(root, &InitVaultOptions::default());
         assert!(err.is_err());
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn is_vault_initialized_detects_knitshare() {
-        let root = temp_dir("init-check");
-        assert!(!is_vault_initialized(&root));
-        init_vault(&root, &InitVaultOptions::default()).unwrap();
-        assert!(is_vault_initialized(&root));
-        let _ = fs::remove_dir_all(&root);
+        let tmp = temp_dir("init-check");
+        let root = tmp.path();
+        assert!(!is_vault_initialized(root));
+        init_vault(root, &InitVaultOptions::default()).unwrap();
+        assert!(is_vault_initialized(root));
     }
 
     #[test]
     fn prepare_join_creates_shell_without_ai_kit() {
-        let root = temp_dir("join");
-        let result = prepare_join_vault(&root, "Coffre partagé").expect("prepare_join");
+        let tmp = temp_dir("join");
+        let root = tmp.path();
+        let result = prepare_join_vault(root, "Coffre partagé").expect("prepare_join");
         assert!(root.join(".knitshare").exists());
         assert!(root.join(".knit/config.yaml").exists());
         assert!(!root.join("GUIDE_IA.md").exists());
@@ -341,9 +337,7 @@ mod tests {
         assert!(result.created_files.iter().any(|f| f == ".knitshare"));
 
         // Idempotent si déjà un coffre
-        let again = prepare_join_vault(&root, "Autre").expect("re-join");
+        let again = prepare_join_vault(root, "Autre").expect("re-join");
         assert!(again.created_files.is_empty());
-
-        let _ = fs::remove_dir_all(&root);
     }
 }

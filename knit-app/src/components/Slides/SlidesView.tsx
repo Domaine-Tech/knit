@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { DuotoneIcon } from '../Icons/DuotoneIcon';
-import { countSlideSeparators, renderSlideHtml, splitSlides } from '../../utils/slidesUtils';
+import { countSlideSeparators, splitSlides } from '../../utils/slidesUtils';
 import { copyDebugJson, dumpDebugConsole } from '../../utils';
 import { useDebugMode, useRegisterDebugStats } from '../../hooks';
 import type { SlidesDebugReport } from '../../types';
@@ -14,6 +14,77 @@ interface SlidesViewProps {
   readOnly?: boolean;
   /** Hover Preview uniquement : masquer la toolbar. */
   compactChrome?: boolean;
+}
+
+function renderInlineNodes(text: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const tokenRe = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let keyIdx = 0;
+
+  while ((match = tokenRe.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    const tok = match[0];
+    if (tok.startsWith('**') && tok.endsWith('**')) {
+      nodes.push(<strong key={`b-${keyIdx++}`}>{tok.slice(2, -2)}</strong>);
+    } else if (tok.startsWith('`') && tok.endsWith('`')) {
+      nodes.push(<code key={`c-${keyIdx++}`}>{tok.slice(1, -1)}</code>);
+    } else if (tok.startsWith('*') && tok.endsWith('*')) {
+      nodes.push(<em key={`i-${keyIdx++}`}>{tok.slice(1, -1)}</em>);
+    }
+    lastIndex = match.index + tok.length;
+  }
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+
+function renderSlideNodes(md: string): React.ReactNode {
+  const lines = md.split(/\r?\n/);
+  const blocks: React.ReactNode[] = [];
+  let listItems: string[] = [];
+  let keyIdx = 0;
+
+  const flushList = () => {
+    if (listItems.length === 0) return;
+    blocks.push(
+      <ul key={`ul-${keyIdx++}`} style={{ margin: '0.5em 0', paddingLeft: '1.3em' }}>
+        {listItems.map((item, i) => (
+          <li key={`li-${i}`}>{renderInlineNodes(item)}</li>
+        ))}
+      </ul>
+    );
+    listItems = [];
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('- ')) {
+      listItems.push(trimmed.slice(2));
+      continue;
+    }
+    flushList();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('### ')) {
+      blocks.push(<h3 key={`h3-${keyIdx++}`}>{renderInlineNodes(trimmed.slice(4))}</h3>);
+    } else if (trimmed.startsWith('## ')) {
+      blocks.push(<h2 key={`h2-${keyIdx++}`}>{renderInlineNodes(trimmed.slice(3))}</h2>);
+    } else if (trimmed.startsWith('# ')) {
+      blocks.push(<h1 key={`h1-${keyIdx++}`}>{renderInlineNodes(trimmed.slice(2))}</h1>);
+    } else {
+      blocks.push(
+        <p key={`p-${keyIdx++}`} style={{ margin: '0.45em 0' }}>
+          {renderInlineNodes(line)}
+        </p>
+      );
+    }
+  }
+  flushList();
+  return blocks;
 }
 
 export const SlidesView: React.FC<SlidesViewProps> = ({
@@ -268,8 +339,9 @@ export const SlidesView: React.FC<SlidesViewProps> = ({
                 fontSize: fullscreen ? 28 : 20,
                 lineHeight: 1.45,
               }}
-              dangerouslySetInnerHTML={{ __html: renderSlideHtml(current) }}
-            />
+            >
+              {renderSlideNodes(current)}
+            </div>
           )}
         </div>
       )}

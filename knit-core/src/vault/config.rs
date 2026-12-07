@@ -131,30 +131,25 @@ lan_only: {lan_only}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn roundtrip_config() {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!("knit-cfg-{nanos}"));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let tmp = tempfile::Builder::new()
+            .prefix("knit-cfg-")
+            .tempdir()
+            .expect("tempdir");
+        let dir = tmp.path();
 
         let mut cfg = VaultLocalConfig::default();
         cfg.theme = "dark".into();
         cfg.hue = 220;
         cfg.trash_mode = TrashMode::Knit;
         cfg.lan_only = true;
-        save_vault_config(&dir, &cfg).unwrap();
-        let loaded = load_vault_config(&dir);
+        save_vault_config(dir, &cfg).unwrap();
+        let loaded = load_vault_config(dir);
         assert_eq!(loaded.theme, "dark");
         assert_eq!(loaded.hue, 220);
         assert_eq!(loaded.trash_mode, TrashMode::Knit);
         assert!(loaded.lan_only);
-
-        let _ = fs::remove_dir_all(&dir);
     }
 }
